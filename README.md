@@ -16,7 +16,7 @@ ARKA, built by MainQuest, protects q-commerce delivery partners from income loss
 | Layer | Technology |
 |---|---|
 | Frontend | React, Vite, PWA |
-| Backend | Python, FastAPI, APScheduler |
+| Backend | Python 3.12, FastAPI, APScheduler, managed with [uv](https://docs.astral.sh/uv/) |
 | Database and auth | Supabase (PostgreSQL) |
 | ML | scikit-learn, pandas, NumPy |
 | External data | Weather, AQI, and traffic APIs |
@@ -29,9 +29,8 @@ Full instructions are in [docs/setup.md](docs/setup.md). In short:
 2. Start the backend:
    ```bash
    cd backend
-   python -m venv .venv && source .venv/bin/activate
-   pip install -r requirements.txt
-   uvicorn main:app --reload --port 8000
+   uv sync
+   uv run uvicorn main:app --reload --port 8000
    ```
 3. Start the frontend:
    ```bash
@@ -56,7 +55,7 @@ Full instructions are in [docs/setup.md](docs/setup.md). In short:
 ## Repository layout
 
 ```
-backend/            FastAPI app, risk and trigger services, training script
+backend/            FastAPI app, risk and trigger services (pyproject.toml + uv.lock)
 frontend/           React + Vite PWA
 assets/             Diagrams used in the documentation
 docs/               Detailed documentation

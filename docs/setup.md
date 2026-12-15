@@ -6,7 +6,7 @@ This guide sets up ARKA on your machine with a Supabase database.
 
 ## Prerequisites
 
-- Python 3.12 (see `backend/runtime.txt`)
+- [uv](https://docs.astral.sh/uv/getting-started/installation/), which also installs Python 3.12 for you
 - Node.js 18 or newer, with npm
 - A Supabase account and project (free tier is enough)
 
@@ -57,21 +57,30 @@ The weather, AQI, and traffic keys are optional. Without them, those data source
 From the `backend/` folder:
 
 ```bash
-python -m venv .venv
-source .venv/bin/activate          # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-uvicorn main:app --reload --port 8000
+uv sync
+uv run uvicorn main:app --reload --port 8000
 ```
+
+`uv sync` creates `backend/.venv` and installs the exact versions in `uv.lock`.
 
 Check that `http://localhost:8000/health` responds.
 
 **Optional: train the risk model.** Until this step is done, the backend logs a warning that model files are missing and the risk endpoints won't return predictions:
 
 ```bash
-python scripts/train_global_model.py
+uv run python scripts/train_global_model.py
 ```
 
 This writes the model files to `backend/app/ml_artifacts/`. That folder is gitignored, so you'll need to run this step on each new machine.
+
+### Managing backend dependencies
+
+- Add a package: `uv add <package>`
+- Remove a package: `uv remove <package>`
+- After either, refresh the compatibility file:
+  `uv export --frozen --no-hashes --no-dev --no-emit-project -o requirements.txt`
+
+`pyproject.toml` and `uv.lock` are the source of truth. `requirements.txt` is generated from them for hosts that still install with pip.
 
 ## 4. Start the frontend
 
