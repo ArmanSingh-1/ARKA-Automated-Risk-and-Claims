@@ -1,21 +1,21 @@
-# ─── OS Related ──────────────────────────────────────────────────────
+# ─── OS Related ──────────────────────────────────────────────────────────
 .DS_Store
 
-# ─── Editor directories ───────────────────────────────────────────────
+# ─── Editor directories ──────────────────────────────────────────────────
 .vscode/
 .idea/
 
-# ─── Environment variables ────────────────────────────────────────────
+# ─── Environment variables ───────────────────────────────────────────────
 .env
 .env.*
 
-# ─── Frontend dependencies ────────────────────────────────────────────
+# ─── Frontend dependencies ───────────────────────────────────────────────
 node_modules/
 
-# ─── Vite PWA dev service worker ─────────────────────────────────────
+# ─── Vite PWA dev service worker ─────────────────────────────────────────
 dev-dist/
 
-# ─── Python / Backend ────────────────────────────────────────────────
+# ─── Python / Backend ────────────────────────────────────────────────────
 .venv
 env/
 venv/
@@ -35,3 +35,13 @@ backend/app/ml_artifacts/*.joblib
 # Test output files
 backend/test_run.log
 backend/output.txt
+
+# Build output
+dist/
+frontend/dist/
+
+# Logs
+*.log
+
+# Model artifacts are regenerated, not committed
+backend/app/ml_artifacts/
