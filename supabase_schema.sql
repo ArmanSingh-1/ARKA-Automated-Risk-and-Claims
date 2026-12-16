@@ -115,9 +115,8 @@ CREATE POLICY "Users can view own claims"
 -- trigger_data — live API snapshots per zone
 -- Populated every 10 min by the backend APScheduler job.
 --
--- Column names are double-quoted on purpose: the backend sends
--- camelCase keys (currentSpeed, freeFlowSpeed, ...). Unquoted
--- names would be stored in lowercase and inserts would fail.
+-- Column names are plain lowercase on purpose: the backend inserts
+-- currentspeed, freeflowspeed, ... (see trigger_monitor.py).
 -- ============================================================
 
 CREATE TABLE IF NOT EXISTS public.trigger_data (
@@ -131,14 +130,29 @@ CREATE TABLE IF NOT EXISTS public.trigger_data (
   humidity_pct          DOUBLE PRECISION,
   visibility            DOUBLE PRECISION,
   aqi_index             INTEGER,
-  "currentSpeed"        INTEGER,
-  "freeFlowSpeed"       INTEGER,
-  "currentTravelTime"   INTEGER,
-  "freeFlowTravelTime"  INTEGER,
-  "roadClosure"         BOOLEAN,
+  currentspeed          INTEGER,
+  freeflowspeed         INTEGER,
+  currenttraveltime     INTEGER,
+  freeflowtraveltime    INTEGER,
+  roadclosure           BOOLEAN,
   timestamp             TIMESTAMPTZ NOT NULL,
   created_at            TIMESTAMPTZ DEFAULT TIMEZONE('utc'::TEXT, NOW()) NOT NULL
 );
+
+-- Databases created from an earlier version of this file may have
+-- camelCase columns. Rename them so inserts from the backend work.
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.columns
+             WHERE table_schema = 'public' AND table_name = 'trigger_data'
+               AND column_name = 'currentSpeed') THEN
+    ALTER TABLE public.trigger_data RENAME COLUMN "currentSpeed"        TO currentspeed;
+    ALTER TABLE public.trigger_data RENAME COLUMN "freeFlowSpeed"       TO freeflowspeed;
+    ALTER TABLE public.trigger_data RENAME COLUMN "currentTravelTime"   TO currenttraveltime;
+    ALTER TABLE public.trigger_data RENAME COLUMN "freeFlowTravelTime"  TO freeflowtraveltime;
+    ALTER TABLE public.trigger_data RENAME COLUMN "roadClosure"         TO roadclosure;
+  END IF;
+END $$;
 
 CREATE INDEX IF NOT EXISTS idx_trigger_data_zone_time
   ON public.trigger_data (zone_id, timestamp DESC);
