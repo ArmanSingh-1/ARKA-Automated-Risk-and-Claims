@@ -10,45 +10,28 @@ import LandingPage from './pages/LandingPage'
 import ClaimsPage from './pages/ClaimsPage'
 import PWAInstallPrompt from './components/PWAInstallPrompt'
 
-// After email verification, the SIGNED_IN event fires.
-// We then pull the full form data saved in localStorage and update the profile.
-async function completeProfileFromStorage(userId) {
-  const raw = localStorage.getItem('arka_pending_profile')
-  if (!raw) return
-  try {
-    const data = JSON.parse(raw)
-    const { error } = await supabase.from('profiles').update(data).eq('id', userId)
-    if (!error) {
-      localStorage.removeItem('arka_pending_profile')
-    }
-  } catch (e) {
-    console.error('Profile completion error:', e)
-  }
-}
-
 export default function App() {
   const [session, setSession] = useState(undefined)
 
   useEffect(() => {
-    // ── Always check for demo user in localStorage first ──
-    // mockDemoSignup() sets 'arka_demo_user' = 'true' on both local & hosted.
-    if (localStorage.getItem('arka_demo_user') === 'true') {
+    // ── Demo mode: a local-only session kept in localStorage ──
+    // Only honoured when VITE_DEMO_MODE=true. Otherwise stale demo keys are
+    // cleared so they can never shadow a real Supabase session.
+    if (DEMO_MODE && localStorage.getItem('arka_demo_user') === 'true') {
       const profile = JSON.parse(localStorage.getItem('arka_demo_profile') || '{}')
       setSession({ user: { id: profile.id || 'demo', email: profile.email || 'demo@arka.app' }, demo: true })
       return
     }
+    if (!DEMO_MODE) {
+      localStorage.removeItem('arka_demo_user')
+      localStorage.removeItem('arka_demo_profile')
+    }
 
-    // ── PRODUCTION: real Supabase session ──
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setSession(session)
-      if (session?.user) completeProfileFromStorage(session.user.id)
-    })
+    // ── Real Supabase session ──
+    supabase.auth.getSession().then(({ data: { session } }) => setSession(session))
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       setSession(session)
-      if (event === 'SIGNED_IN' && session?.user) {
-        completeProfileFromStorage(session.user.id)
-      }
     })
 
     return () => subscription.unsubscribe()

@@ -77,6 +77,68 @@ CREATE TRIGGER set_updated_at
 
 
 -- ============================================================
+-- New-user trigger — creates a profiles row when someone signs up
+--
+-- The register form passes its fields as sign-up metadata
+-- (raw_user_meta_data), so this works whether or not email
+-- confirmation is on, and even if the user confirms on another
+-- device. It never blocks sign-up: if the full insert fails
+-- (e.g. a bad value), a minimal profile row is created instead.
+-- ============================================================
+
+CREATE OR REPLACE FUNCTION public.safe_numeric(txt TEXT)
+RETURNS NUMERIC
+LANGUAGE plpgsql IMMUTABLE AS $$
+BEGIN
+  RETURN NULLIF(txt, '')::NUMERIC;
+EXCEPTION WHEN others THEN
+  RETURN NULL;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.handle_new_user()
+RETURNS TRIGGER
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  meta JSONB := COALESCE(NEW.raw_user_meta_data, '{}'::JSONB);
+  plat TEXT  := lower(NULLIF(meta->>'platform', ''));
+  name TEXT  := COALESCE(NULLIF(meta->>'full_name', ''), NULLIF(split_part(COALESCE(NEW.email, ''), '@', 1), ''), 'New user');
+BEGIN
+  BEGIN
+    INSERT INTO public.profiles (
+      id, full_name, email, phone, city, delivery_zone, platform,
+      avg_weekly_income, avg_weekly_hours, upi_id, onboarding_complete
+    ) VALUES (
+      NEW.id,
+      name,
+      COALESCE(NEW.email, ''),
+      NULLIF(meta->>'phone', ''),
+      NULLIF(meta->>'city', ''),
+      NULLIF(meta->>'delivery_zone', ''),
+      CASE WHEN plat IN ('zepto','blinkit','swiggy','zomato','dunzo','other') THEN plat END,
+      public.safe_numeric(meta->>'avg_weekly_income'),
+      public.safe_numeric(meta->>'avg_weekly_hours'),
+      NULLIF(meta->>'upi_id', ''),
+      NULLIF(meta->>'delivery_zone', '') IS NOT NULL
+    )
+    ON CONFLICT (id) DO NOTHING;
+  EXCEPTION WHEN others THEN
+    INSERT INTO public.profiles (id, full_name, email)
+    VALUES (NEW.id, name, COALESCE(NEW.email, ''))
+    ON CONFLICT (id) DO NOTHING;
+  END;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
+
+CREATE TRIGGER on_auth_user_created
+  AFTER INSERT ON auth.users
+  FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
+
+
+-- ============================================================
 -- claims — one row per parametric trigger event for a user
 -- Read by ClaimsPage. Users see only their own claims.
 -- Backend writes with the service-role key (bypasses RLS).

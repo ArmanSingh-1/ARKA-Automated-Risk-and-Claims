@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { supabase, FRONTEND_URL, DEMO_MODE, mockDemoSignup } from '../lib/supabase'
+import { supabase, SITE_URL, DEMO_MODE, mockDemoSignup } from '../lib/supabase'
 import {
   Shield, Mail, Lock, Eye, EyeOff, User, Phone,
   AlertCircle, ArrowRight, CheckCircle2, ChevronLeft,
@@ -28,6 +28,15 @@ const PLATFORMS = [
   { key: 'zomato',   label: 'Zomato',   color: '#ef4444', abbr: 'ZO' },
   { key: 'dunzo',    label: 'Dunzo',    color: '#22c55e', abbr: 'DZ' },
   { key: 'other',    label: 'Other',    color: '#64748b', abbr: '??' },
+]
+
+/* ── Zones ARKA monitors (ids must match ZONES_TO_MONITOR in the backend) ── */
+const ZONES = [
+  { id: 'vadodara_alkapuri',   label: 'Alkapuri' },
+  { id: 'vadodara_gotri',      label: 'Gotri' },
+  { id: 'vadodara_makarpura',  label: 'Makarpura' },
+  { id: 'vadodara_sayajigunj', label: 'Sayajigunj' },
+  { id: 'vadodara_waghodia',   label: 'Waghodia' },
 ]
 
 export default function RegisterPage() {
@@ -71,7 +80,7 @@ export default function RegisterPage() {
 
   const validateStep2 = () => {
     if (!city.trim())           return 'Enter your city.'
-    if (!deliveryZone.trim())   return 'Enter your delivery zone (area/locality name).'
+    if (!ZONES.some(z => z.id === deliveryZone)) return 'Select your delivery zone.'
     if (!platform)              return 'Select your delivery platform.'
     if (!avgIncome.trim())      return 'Enter your approximate weekly income.'
     if (isNaN(Number(avgIncome)) || Number(avgIncome) <= 0) return 'Enter a valid income amount.'
@@ -100,10 +109,8 @@ export default function RegisterPage() {
 
     setLoading(true)
     try {
-      // ── Always use demo/local signup — bypasses Supabase email entirely ──
-      // Full page reload so App.jsx re-reads localStorage and sees the demo session.
-      mockDemoSignup({
-        email:              email.trim().toLowerCase(),
+      const cleanEmail = email.trim().toLowerCase()
+      const details = {
         full_name:          fullName.trim(),
         phone:              phone.trim(),
         city:               city.trim(),
@@ -112,10 +119,47 @@ export default function RegisterPage() {
         avg_weekly_income:  Number(avgIncome),
         avg_weekly_hours:   Number(avgHours),
         upi_id:             upiId.trim(),
+      }
+
+      // Demo mode (VITE_DEMO_MODE=true): local-only account, no Supabase, no emails.
+      if (DEMO_MODE) {
+        mockDemoSignup({ email: cleanEmail, ...details })
+        window.location.href = '/dashboard'
+        return
+      }
+
+      // Real sign-up. The form fields travel as user metadata; a database
+      // trigger (see supabase_schema.sql) turns them into the profiles row.
+      const { data, error: signUpError } = await supabase.auth.signUp({
+        email: cleanEmail,
+        password,
+        options: {
+          emailRedirectTo: `${SITE_URL}/dashboard`,
+          data: {
+            ...details,
+            avg_weekly_income: String(details.avg_weekly_income),
+            avg_weekly_hours:  String(details.avg_weekly_hours),
+          },
+        },
       })
-      window.location.href = '/dashboard'
+      if (signUpError) throw signUpError
+
+      // Supabase hides "already registered" by returning a user with no identities.
+      if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+        throw new Error('An account with this email already exists. Try signing in instead.')
+      }
+
+      if (data.session) {
+        // Email confirmation is switched off in Supabase: user is already signed in.
+        window.location.href = '/dashboard'
+        return
+      }
+      navigate('/verify-email', { state: { email: cleanEmail } })
     } catch (err) {
-      setError(err.message || 'Registration failed. Please try again.')
+      const msg = err?.message || ''
+      setError(/rate limit/i.test(msg)
+        ? 'Too many sign-up emails were sent recently. Wait a few minutes and try again.'
+        : msg || 'Registration failed. Please try again.')
     } finally {
       setLoading(false)
     }
@@ -339,17 +383,18 @@ export default function RegisterPage() {
                   <label className="field-label" htmlFor="reg-zone">Delivery Zone</label>
                   <div className="field-wrapper">
                     <span className="field-icon"><Navigation size={16} /></span>
-                    <input
+                    <select
                       id="reg-zone"
-                      type="text"
                       className="field-input"
-                      placeholder="e.g. Waghodia, Ajwa, Harni"
                       value={deliveryZone}
                       onChange={e => { setDeliveryZone(e.target.value); setError('') }}
-                    />
+                    >
+                      <option value="">Select your zone</option>
+                      {ZONES.map(z => <option key={z.id} value={z.id}>{z.label}</option>)}
+                    </select>
                   </div>
                   <span style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>
-                    Enter the area(s) you typically deliver in. Used for geo-fenced disruption detection.
+                    Pick the area you mostly deliver in. ARKA watches weather, air quality and traffic for these zones.
                   </span>
                 </div>
 

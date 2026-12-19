@@ -55,14 +55,26 @@ BEGIN
     NOW()
   )
   ON CONFLICT (id) DO UPDATE SET
-    full_name        = EXCLUDED.full_name,
-    policy_status    = EXCLUDED.policy_status,
-    plan_type        = EXCLUDED.plan_type,
-    plan_start_date  = EXCLUDED.plan_start_date,
-    plan_expires_at  = EXCLUDED.plan_expires_at,
-    plan_premium_inr = EXCLUDED.plan_premium_inr,
-    weeks_paid       = EXCLUDED.weeks_paid,
-    updated_at       = NOW();
+    full_name             = EXCLUDED.full_name,
+    email                 = EXCLUDED.email,
+    phone                 = EXCLUDED.phone,
+    city                  = EXCLUDED.city,
+    delivery_zone         = EXCLUDED.delivery_zone,
+    platform              = EXCLUDED.platform,
+    avg_weekly_income     = EXCLUDED.avg_weekly_income,
+    avg_weekly_hours      = EXCLUDED.avg_weekly_hours,
+    avg_weekly_deliveries = EXCLUDED.avg_weekly_deliveries,
+    upi_id                = EXCLUDED.upi_id,
+    onboarding_complete   = EXCLUDED.onboarding_complete,
+    policy_status         = EXCLUDED.policy_status,
+    plan_type             = EXCLUDED.plan_type,
+    plan_start_date       = EXCLUDED.plan_start_date,
+    plan_expires_at       = EXCLUDED.plan_expires_at,
+    plan_premium_inr      = EXCLUDED.plan_premium_inr,
+    risk_score            = EXCLUDED.risk_score,
+    premium_tier          = EXCLUDED.premium_tier,
+    weeks_paid            = EXCLUDED.weeks_paid,
+    updated_at            = NOW();
 
   -- ==========================================================
   -- DEMO USER 2: Priya Patel
@@ -100,14 +112,26 @@ BEGIN
     NOW()
   )
   ON CONFLICT (id) DO UPDATE SET
-    full_name        = EXCLUDED.full_name,
-    policy_status    = EXCLUDED.policy_status,
-    plan_type        = EXCLUDED.plan_type,
-    plan_start_date  = EXCLUDED.plan_start_date,
-    plan_expires_at  = EXCLUDED.plan_expires_at,
-    plan_premium_inr = EXCLUDED.plan_premium_inr,
-    weeks_paid       = EXCLUDED.weeks_paid,
-    updated_at       = NOW();
+    full_name             = EXCLUDED.full_name,
+    email                 = EXCLUDED.email,
+    phone                 = EXCLUDED.phone,
+    city                  = EXCLUDED.city,
+    delivery_zone         = EXCLUDED.delivery_zone,
+    platform              = EXCLUDED.platform,
+    avg_weekly_income     = EXCLUDED.avg_weekly_income,
+    avg_weekly_hours      = EXCLUDED.avg_weekly_hours,
+    avg_weekly_deliveries = EXCLUDED.avg_weekly_deliveries,
+    upi_id                = EXCLUDED.upi_id,
+    onboarding_complete   = EXCLUDED.onboarding_complete,
+    policy_status         = EXCLUDED.policy_status,
+    plan_type             = EXCLUDED.plan_type,
+    plan_start_date       = EXCLUDED.plan_start_date,
+    plan_expires_at       = EXCLUDED.plan_expires_at,
+    plan_premium_inr      = EXCLUDED.plan_premium_inr,
+    risk_score            = EXCLUDED.risk_score,
+    premium_tier          = EXCLUDED.premium_tier,
+    weeks_paid            = EXCLUDED.weeks_paid,
+    updated_at            = NOW();
 
   -- ==========================================================
   -- CLAIMS for Arjun — replaced on every run

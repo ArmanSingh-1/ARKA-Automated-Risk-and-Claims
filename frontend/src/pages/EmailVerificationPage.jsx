@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { useNavigate, useLocation, Link } from 'react-router-dom'
-import { supabase, FRONTEND_URL } from '../lib/supabase'
+import { supabase, SITE_URL } from '../lib/supabase'
 import { Mail, RefreshCw, CheckCircle2, AlertCircle, ArrowRight } from 'lucide-react'
 
 export default function EmailVerificationPage() {
@@ -32,7 +32,7 @@ export default function EmailVerificationPage() {
         type: 'signup',
         email,
         options: {
-          emailRedirectTo: FRONTEND_URL + '/dashboard',
+          emailRedirectTo: SITE_URL + '/dashboard',
         },
       })
       if (error) throw error

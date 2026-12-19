@@ -5,8 +5,18 @@ import { createClient } from '@supabase/supabase-js'
 // ─────────────────────────────────────────────────────────────────────────────
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL || 'https://your-project.supabase.co'
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY || 'your-anon-key'
-export const API_URL = import.meta.env.VITE_API_URL || 'https://arka-backend-8bgc.onrender.com'
-export const FRONTEND_URL = 'https://arka-5m1l.onrender.com'
+export const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000'
+
+// Address used inside email links (verification, password reset). Defaults to
+// the site the user is on, so it works locally and on any host. Set
+// VITE_SITE_URL only if the public address differs from the browser's.
+export const SITE_URL =
+  import.meta.env.VITE_SITE_URL ||
+  (typeof window !== 'undefined' ? window.location.origin : '')
+
+if (!import.meta.env.VITE_SUPABASE_URL || !import.meta.env.VITE_SUPABASE_ANON_KEY) {
+  console.warn('[ARKA] VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY are not set. Copy frontend/.env.example to frontend/.env.')
+}
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   auth: {

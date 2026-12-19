@@ -20,37 +20,39 @@ This guide sets up ARKA on your machine with a Supabase database.
 4. Copy each user's UUID from the Users table into the two `UUID :=` lines at the top of `demo_data.sql`.
 5. Paste the contents of `demo_data.sql` into a new query and click **Run**.
 
+Creating a user in Supabase automatically creates a bare `profiles` row (a database trigger in `supabase_schema.sql` does this). `demo_data.sql` then fills in the full demo profile and claims.
+
 `supabase_schema.sql` is safe to re-run. `demo_data.sql` updates the two demo profiles and replaces Arjun's demo claims on every run, so re-running it doesn't create duplicates.
 
 ## 2. Configure environment variables
 
-Both files are gitignored. Create them yourself.
+Copy the example files and fill them in. The real `.env` files are gitignored.
 
-**`backend/.env`**
-
-```
-SUPABASE_URL=https://your-project-ref.supabase.co
-SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
-WEATHER_API_KEY=
-AQI_API_KEY=
-TRAFFIC_API_KEY=
-FRONTEND_URL=http://localhost:5173
+```bash
+cp backend/.env.example backend/.env
+cp frontend/.env.example frontend/.env
 ```
 
-**`frontend/.env`**
-
-```
-VITE_SUPABASE_URL=https://your-project-ref.supabase.co
-VITE_SUPABASE_ANON_KEY=your-anon-key
-VITE_API_URL=http://localhost:8000
-VITE_DEMO_MODE=false
-```
+| File | Variable | Purpose |
+|---|---|---|
+| `backend/.env` | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Backend access to your Supabase project |
+| `backend/.env` | `WEATHER_API_KEY`, `AQI_API_KEY`, `TRAFFIC_API_KEY` | Optional. A source with no key returns empty readings |
+| `backend/.env` | `FRONTEND_URL`, `CORS_ORIGINS` | Browser origins allowed to call the API (`CORS_ORIGINS` is comma-separated) |
+| `frontend/.env` | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | Frontend access to Supabase (anon key only) |
+| `frontend/.env` | `VITE_API_URL` | Where the backend runs (default `http://localhost:8000`) |
+| `frontend/.env` | `VITE_SITE_URL` | Optional. Address used in email links. Defaults to the current site |
+| `frontend/.env` | `VITE_DEMO_MODE` | `false` for real sign-up, `true` for local-only demo accounts |
 
 Find the URL and keys under **Project Settings → API Keys** in Supabase.
 
 > **Keep the service role key secret.** It bypasses all row-level security. Never put it in frontend code or commit it.
 
-The weather, AQI, and traffic keys are optional. Without them, those data sources return empty results.
+## Supabase authentication settings
+
+Real sign-up sends a verification email. In your Supabase project:
+
+1. Under **Authentication → URL Configuration**, set **Site URL** to `http://localhost:5173` and add `http://localhost:5173/**` to **Redirect URLs**. Add your deployed address here as well when you deploy.
+2. Supabase's built-in email sender has a low hourly limit. If you see "Too many sign-up emails", either turn off **Confirm email** in the Email provider settings for local testing, or configure a custom SMTP provider.
 
 ## 3. Start the backend
 
@@ -101,6 +103,5 @@ Open `http://localhost:5173` and sign in with a demo account.
 
 ## Known limitations
 
-- **Demo mode.** Setting `VITE_DEMO_MODE=true` adds a demo login that skips Supabase and keeps a fake session in the browser. Leave it `false` when you want to test against the real database.
-- **Verification emails point at the hosted site.** The email-verification redirect is hardcoded to the production URL in `frontend/src/lib/supabase.js`. Accounts created through the register page on localhost will be sent to that URL when they click the link. For local work, use the demo accounts you created with **Auto Confirm User**.
+- **Demo mode.** Setting `VITE_DEMO_MODE=true` makes registration and login local-only: no Supabase account is created and nothing is saved to the database. Leave it `false` to test the real flow.
 - **Claims are seeded.** The backend does not create claims yet. The Claims page shows the demo rows from `demo_data.sql`.

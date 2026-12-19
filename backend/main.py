@@ -82,9 +82,14 @@ async def lifespan(app: FastAPI):
     scheduler = start_trigger_monitor_scheduler()
     logger.info("✅ APScheduler started — trigger_monitoring_job every 10 minutes.")
 
-    # 4. Start the auto-ping thread to keep Render instance alive
-    server_url = os.getenv("RENDER_EXTERNAL_URL", "http://localhost:8000")
-    ping_thread = start_ping_scheduler(server_url)
+    # 4. Keep-alive ping — only on Render, which sets RENDER_EXTERNAL_URL.
+    #    Locally and in Docker the server pinging itself is pointless.
+    server_url = os.getenv("RENDER_EXTERNAL_URL")
+    if server_url:
+        start_ping_scheduler(server_url)
+        logger.info("Keep-alive ping enabled for %s", server_url)
+    else:
+        logger.info("Keep-alive ping disabled (RENDER_EXTERNAL_URL not set).")
 
     yield  # App is running
 
@@ -108,14 +113,17 @@ app = FastAPI(
 frontend_url = os.getenv("FRONTEND_URL", "http://localhost:5173")
 render_frontend_url = os.getenv("RENDER_EXTERNAL_FRONTEND_URL", "")
 
-cors_origins = [
-    "http://localhost:5173",   # Vite dev server
-    "http://localhost:3000",   # fallback
-    "http://127.0.0.1:5173",
-    frontend_url,              # Production frontend URL
-]
-if render_frontend_url:
-    cors_origins.append(render_frontend_url)
+extra_origins = [o.strip() for o in os.getenv("CORS_ORIGINS", "").split(",") if o.strip()]
+cors_origins = list(dict.fromkeys(      # de-duplicated, order kept
+    [
+        "http://localhost:5173",   # Vite dev server
+        "http://localhost:3000",   # fallback
+        "http://127.0.0.1:5173",
+        frontend_url,              # FRONTEND_URL
+        *([render_frontend_url] if render_frontend_url else []),
+        *extra_origins,            # CORS_ORIGINS (comma-separated)
+    ]
+))
 
 app.add_middleware(
     CORSMiddleware,
