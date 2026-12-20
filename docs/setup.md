@@ -22,7 +22,7 @@ This guide sets up ARKA on your machine with a Supabase database.
 
 Creating a user in Supabase automatically creates a bare `profiles` row (a database trigger in `supabase_schema.sql` does this). `demo_data.sql` then fills in the full demo profile and claims.
 
-`supabase_schema.sql` is safe to re-run. `demo_data.sql` updates the two demo profiles and replaces Arjun's demo claims on every run, so re-running it doesn't create duplicates.
+`supabase_schema.sql` is safe to re-run — and **you must re-run it after pulling this update**: it locks policy columns (`policy_status`, `plan_*`, `risk_score`, `premium_tier`, `weeks_paid`) so only the backend can change them, and adds the `claim_appeals` table. `demo_data.sql` updates the two demo profiles and replaces Arjun's demo claims on every run, so re-running it doesn't create duplicates.
 
 ## 2. Configure environment variables
 
@@ -34,8 +34,12 @@ cp frontend/.env.example frontend/.env
 ```
 
 | File | Variable | Purpose |
-|---|---|---|
-| `backend/.env` | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Backend access to your Supabase project |
+| --- | --- | --- |
+| `backend/.env` | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Backend access to your Supabase project. Accepts the new `sb_secret_...` key or the legacy `service_role` JWT |
+| `backend/.env` | `ADMIN_API_KEY` | Protects `POST /api/trigger/run-now` (send as `X-Admin-Token`). Blank = endpoint disabled |
+| `backend/.env` | `PAYMENT_MODE` | `sandbox` activates plans without charging (demos/dev). Anything else — the default — refuses activation, because no payment gateway is integrated yet |
+| `backend/.env` | `WEATHER_API_KEY`, `AQI_API_KEY`, `TRAFFIC_API_KEY` | Data-provider keys. `/health` shows which are set (`providers_configured`); missing ones are also logged at startup |
+| `backend/.env` | `ARKA_AUTO_TRAIN` | `true` (default) trains the ML model on first start if its files are missing |
 | `backend/.env` | `WEATHER_API_KEY`, `AQI_API_KEY`, `TRAFFIC_API_KEY` | Optional. A source with no key returns empty readings |
 | `backend/.env` | `FRONTEND_URL`, `CORS_ORIGINS` | Browser origins allowed to call the API (`CORS_ORIGINS` is comma-separated) |
 | `frontend/.env` | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | Frontend access to Supabase (anon key only) |
@@ -65,9 +69,17 @@ uv run uvicorn main:app --reload --port 8000
 
 `uv sync` creates `backend/.venv` and installs the exact versions in `uv.lock`.
 
-Check that `http://localhost:8000/health` responds.
+Check `http://localhost:8000/health`: it returns 200 with `"status":"ok"` when the model, database and scheduler are all healthy, and 503 with `"status":"degraded"` otherwise.
 
-**Optional: train the risk model.** Until this step is done, the backend logs a warning that model files are missing and the risk endpoints won't return predictions:
+To trigger a monitoring cycle by hand (needs `ADMIN_API_KEY`):
+
+```bash
+curl -X POST http://localhost:8000/api/trigger/run-now -H "X-Admin-Token: $ADMIN_API_KEY"
+```
+
+Run the backend tests with `uv run --group dev pytest`.
+
+**The risk model trains itself on first start** (a few seconds) if `backend/app/ml_artifacts/` is empty. To train it by hand or retrain after changing the data:
 
 ```bash
 uv run python scripts/train_global_model.py

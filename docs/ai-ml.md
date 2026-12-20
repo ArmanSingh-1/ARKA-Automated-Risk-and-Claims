@@ -19,34 +19,37 @@ Three distinct AI/ML pipelines are integrated into the ARKA platform.
 Risk Assessment in ARKA serves two purposes: estimating a worker's **predicted weekly income** under normal conditions (used as the baseline for payout calculation), and generating a **risk score** that drives their dynamic weekly premium.
 
 **Input Features:**
+
 - Average deliveries per week
 - Average hours worked per week
 - Average distance covered per week (km)
 - Zone risk score (historical disruption frequency of the worker's delivery zone)
 - Performance rating (minor weight)
 
-**The Ensemble Model Approach**
+**The Ensemble Model Approach:**
 
 Rather than relying on a single model, ARKA uses an **ensemble of two complementary models** — a Multi-Linear Regression (MLR) and a Random Forest Regressor (RFR) — combined through a stacking/voting strategy to produce a final prediction that is both accurate and auditable.
 
-*Step 1 — Individual Model Training & Fine-Tuning*
+> *Step 1 — Individual Model Training & Fine-Tuning*
 
 Both models are trained independently on the worker's historical weekly data and then fine-tuned:
+
 - The **MLR** is fine-tuned by iterating on feature weights and normalisation strategy to minimise mean absolute error on the training set. Its primary value is interpretability — each feature's coefficient is readable and explainable to a regulator or auditor.
 - The **RFR** is fine-tuned via hyperparameter search (number of trees, max depth, minimum samples per leaf) to reduce variance without overfitting. It captures non-linear patterns the MLR cannot — such as the compounding effect of bad weather + low delivery zone activity on income.
 
-*Step 2 — Stacking / Voting Ensemble*
+> *Step 2 — Stacking / Voting Ensemble*
 
 After individual fine-tuning, the two models are combined:
+
 - Both models independently predict the worker's weekly income.
 - A **weighted average (soft voting)** is used: the MLR prediction carries higher weight for workers with stable, consistent histories (where linear relationships hold well); the RFR carries higher weight when the worker's data shows high variability or zone-level risk factors dominate.
 - For Phase 2, a fixed 50/50 weight split is used as a baseline. In Phase 3, a meta-learner (a lightweight logistic layer) will learn the optimal weighting per worker profile.
 
-*Step 3 — Output to Income Loss Calculation*
+> *Step 3 — Output to Income Loss Calculation*
 
 The ensemble's predicted income is used in the payout formula:
 
-```
+```md
 Baseline Income  = Average of last 12 weeks' actual income
 Predicted Income = Ensemble model output under disruption conditions
 Actual Loss      = (Baseline Income − Predicted Income)
@@ -54,6 +57,7 @@ Final Payout     = min(Actual Loss, Coverage % × Baseline Income)
 ```
 
 **Example:**
+
 - Baseline = ₹9,500 | Ensemble predicted income under disruption = ₹4,500
 - Loss % = 52.6% → Actual Loss = ₹4,997
 - Coverage cap at 2% premium tier (40%) = ₹3,800
@@ -99,6 +103,7 @@ An automated scheduled pipeline that fetches data from three APIs and evaluates 
 - **Traffic API** → Road congestion index, route blockage flags
 
 The monitoring engine:
+
 1. Fetches data every 10 minutes for all registered delivery zones
 2. Evaluates each zone against the 5 parametric trigger thresholds
 3. Identifies all active policyholders in triggered zones

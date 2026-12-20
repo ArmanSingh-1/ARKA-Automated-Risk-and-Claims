@@ -13,14 +13,15 @@ Parametric insurance pays out when a pre-defined, objectively measurable conditi
 ---
 
 | # | Trigger | Data Source | Threshold | Disruption Classification |
-|---|---|---|---|---|
-| 1 | **Heavy Rainfall** | Weather API (OpenWeatherMap / IMD) | > 15mm in 3 hours OR > 35mm in 6 hours within delivery zone | Red — full disruption |
+| --- | --- | --- | --- | --- |
+| 1 | **Heavy Rainfall** | Weather API (WeatherAPI.com; IMD alerts) | > 15mm in 3 hours OR > 35mm in 6 hours within delivery zone | Red — full disruption |
 | 2 | **Extreme Heat** | Weather API | Temperature > 43°C AND Humidity > 40% for > 4 consecutive hours | Orange — partial disruption |
-| 3 | **Severe Air Quality (AQI)** | AQI API (CPCB / OpenAQ) | AQI > 300 (Hazardous) sustained for > 3 hours | Orange — partial disruption |
+| 3 | **Severe Air Quality (AQI)** | AQI API (WAQI / aqicn.org) | AQI > 300 (Hazardous) sustained for > 3 hours | Orange — partial disruption |
 | 4 | **Traffic Lockdown / Curfew** | Traffic API + Manual Flag | Road congestion index > 90% across ≥ 3 major arterials OR govt. curfew notice flag | Red — full disruption |
 | 5 | **Flood / Waterlogging** | Weather API + AQI API composite | Rainfall > 50mm in 6 hours AND waterlogging alert issued for delivery zone | Red — full disruption |
 
 **Disruption Payout Scale:**
+
 - Red (Full Disruption): 100% of eligible payout
 - Orange (Partial Disruption): 50% of eligible payout
 - Yellow (Minor Disruption): 25% of eligible payout (optional tier — to be finalised)

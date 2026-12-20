@@ -1,33 +1,36 @@
 import os
-import requests
 import logging
+
+from ._http import get_json, to_int
 
 logger = logging.getLogger(__name__)
 
+
 def fetch_aqi_data(lat: float, lon: float) -> dict:
     """
-    Fetches air quality index from aqicn.org.
+    Fetches air quality index from the WAQI API (aqicn.org).
     Requires AQI_API_KEY environment variable.
+
+    WAQI sometimes returns "-" (or another non-numeric string) when a station has
+    no reading. That is treated as "no data" (empty dict) so it can never reach
+    the INTEGER aqi_index column and fail the whole bulk insert.
     """
     api_key = os.getenv("AQI_API_KEY")
     if not api_key:
         logger.warning("AQI_API_KEY is missing. Returning empty AQI data.")
         return {}
 
-    url = f"https://api.waqi.info/feed/geo:{lat};{lon}/?token={api_key}"
-    try:
-        response = requests.get(url)
-        response.raise_for_status()
-        result = response.json()
-        
-        if result.get("status") == "ok":
-            data = result.get("data", {})
-            return {
-                "aqi_index": data.get("aqi", 0),
-            }
+    result = get_json(
+        "WAQI",
+        f"https://api.waqi.info/feed/geo:{lat};{lon}/",
+        {"token": api_key},
+    )
+    if not result or result.get("status") != "ok":
         return {}
-    except Exception as e:
-        import traceback
-        traceback.print_exc()
-        logger.error(f"AQI fetch failed for ({lat}, {lon}): {e}")
+
+    data = result.get("data")
+    aqi = to_int(data.get("aqi")) if isinstance(data, dict) else None
+    if aqi is None:
+        logger.warning("WAQI returned no numeric AQI for (%s, %s).", lat, lon)
         return {}
+    return {"aqi_index": aqi}

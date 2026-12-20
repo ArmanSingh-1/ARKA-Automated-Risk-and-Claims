@@ -154,6 +154,9 @@ export default function RegisterPage() {
         window.location.href = '/dashboard'
         return
       }
+      // Also keep the address in sessionStorage so the verify page still knows it
+      // after a refresh or when opened directly.
+      try { sessionStorage.setItem('arka_pending_email', cleanEmail) } catch { /* storage unavailable */ }
       navigate('/verify-email', { state: { email: cleanEmail } })
     } catch (err) {
       const msg = err?.message || ''
@@ -186,7 +189,7 @@ export default function RegisterPage() {
         {/* ── Header ── */}
         <header className="auth-header" style={{ paddingBottom: 'var(--sp-lg)' }}>
           <div className="arka-logo">
-            <img src="/logo.png" alt="ARKA Logo" className="arka-logo-img" />
+            <img src="/logo.webp" alt="ARKA Logo" className="arka-logo-img" />
           </div>
 
           <div className="auth-headline">

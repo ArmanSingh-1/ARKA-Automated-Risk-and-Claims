@@ -35,12 +35,14 @@ CREATE TABLE IF NOT EXISTS public.profiles (
   risk_score              NUMERIC(5,2),
   premium_tier            NUMERIC(3,1),          -- 1.0, 2.0 or 3.0 (%)
   weeks_paid              INTEGER DEFAULT 0,
+  coverage_days_paid      INTEGER DEFAULT 0,     -- total days of cover bought; weeks_paid = days / 7
   created_at              TIMESTAMPTZ DEFAULT NOW(),
   updated_at              TIMESTAMPTZ DEFAULT NOW()
 );
 
 -- Databases created from an older schema file may not have weeks_paid yet
 ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS weeks_paid INTEGER DEFAULT 0;
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS coverage_days_paid INTEGER DEFAULT 0;
 
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
 
@@ -56,9 +58,33 @@ CREATE POLICY "Users can insert own profile"
   ON public.profiles FOR INSERT
   WITH CHECK (auth.uid() = id);
 
+-- Row policy: a user may only touch their own row ...
 CREATE POLICY "Users can update own profile"
   ON public.profiles FOR UPDATE
-  USING (auth.uid() = id);
+  USING (auth.uid() = id)
+  WITH CHECK (auth.uid() = id);
+
+-- ... and COLUMN privileges decide WHICH columns the browser may write.
+-- Policy / pricing / risk columns (policy_status, plan_*, risk_score,
+-- premium_tier, weeks_paid, coverage_days_paid) are deliberately NOT granted: they
+-- are written only by the backend (service-role key) via POST /api/policy/enroll.
+-- avg_weekly_income is NOT granted either: premiums are a percentage of it, so a
+-- user must not be able to edit it after sign-up. It is self-declared once at
+-- registration (the handle_new_user trigger below copies it from the sign-up
+-- metadata, running as SECURITY DEFINER, so no client grant is needed) and can only
+-- be corrected by the backend / staff.
+-- Table-level grants must be revoked first, otherwise they would still apply.
+REVOKE INSERT, UPDATE ON public.profiles FROM anon, authenticated;
+
+GRANT INSERT (id, full_name, email, phone, city, delivery_zone, platform,
+              avg_weekly_hours, avg_weekly_deliveries,
+              upi_id, onboarding_complete)
+  ON public.profiles TO authenticated;
+
+GRANT UPDATE (full_name, phone, city, delivery_zone, platform,
+              avg_weekly_hours, avg_weekly_deliveries,
+              upi_id, onboarding_complete)
+  ON public.profiles TO authenticated;
 
 -- Keep updated_at current on every update
 CREATE OR REPLACE FUNCTION public.handle_updated_at()
@@ -171,6 +197,47 @@ DROP POLICY IF EXISTS "Users can view own claims" ON public.claims;
 CREATE POLICY "Users can view own claims"
   ON public.claims FOR SELECT
   USING (auth.uid() = user_id);
+
+
+-- ============================================================
+-- claim_appeals — a user's appeal against a rejected claim
+-- Written from ClaimsPage; one appeal per claim.
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS public.claim_appeals (
+  id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  claim_id   UUID NOT NULL UNIQUE REFERENCES public.claims(id) ON DELETE CASCADE,
+  user_id    UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  message    TEXT NOT NULL CHECK (char_length(btrim(message)) BETWEEN 10 AND 2000),
+  status     TEXT NOT NULL DEFAULT 'submitted'
+             CHECK (status IN ('submitted','in_review','upheld','overturned')),
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+ALTER TABLE public.claim_appeals ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Users can view own appeals"   ON public.claim_appeals;
+DROP POLICY IF EXISTS "Users can appeal own rejected claims" ON public.claim_appeals;
+
+CREATE POLICY "Users can view own appeals"
+  ON public.claim_appeals FOR SELECT
+  USING (auth.uid() = user_id);
+
+-- Only the claim's owner, and only while the claim is rejected.
+CREATE POLICY "Users can appeal own rejected claims"
+  ON public.claim_appeals FOR INSERT
+  WITH CHECK (
+    auth.uid() = user_id
+    AND EXISTS (
+      SELECT 1 FROM public.claims c
+      WHERE c.id = claim_id AND c.user_id = auth.uid() AND c.status = 'rejected'
+    )
+  );
+
+-- Status changes are made by ARKA staff / the backend, never by the user.
+REVOKE INSERT, UPDATE, DELETE ON public.claim_appeals FROM anon, authenticated;
+GRANT SELECT ON public.claim_appeals TO authenticated;
+GRANT INSERT (claim_id, user_id, message) ON public.claim_appeals TO authenticated;
 
 
 -- ============================================================

@@ -5,15 +5,20 @@ description = "ARKA backend: parametric insurance trigger monitoring and risk as
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "apscheduler==3.10.4",
-    "fastapi==0.109.0",
+    "fastapi==0.115.14",
     "joblib==1.4.0",
     "numpy==1.26.4",
     "pandas==2.2.0",
     "pyarrow==14.0.0",
-    "pydantic==2.7.1",
+    "pydantic==2.11.9",
     "python-dotenv==1.0.1",
     "requests==2.32.5",
     "scikit-learn==1.3.2",
-    "supabase==2.8.0",
+    "supabase==2.34.3",
     "uvicorn[standard]==0.27.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest==8.3.4",
 ]

@@ -11,6 +11,19 @@ export default defineConfig({
   server: {
     port: 5173,
   },
+  build: {
+    rollupOptions: {
+      output: {
+        // Keep big third-party libraries in their own, long-cached chunks.
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return undefined
+          if (/node_modules\/(react|react-dom|react-router|react-router-dom|scheduler)\//.test(id)) return 'react'
+          if (/node_modules\/@supabase\//.test(id)) return 'supabase'
+          return undefined
+        },
+      },
+    },
+  },
   plugins: [
     react(),
     VitePWA({
@@ -24,16 +37,17 @@ export default defineConfig({
         type: 'module',
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,woff2}'],
-        globIgnores: ['**/icons/**'],
+        globPatterns: ['**/*.{js,css,html,svg,woff2,webp}'],
+        // Large photographic backgrounds are fetched on demand, not precached.
+        maximumFileSizeToCacheInBytes: 1024 * 1024,
+        globIgnores: ['**/bg*.webp'],
         runtimeCaching: [
           {
-            urlPattern: /^https:\/\/.*\.supabase\.co\/.*/i,
-            handler: 'NetworkFirst',
-            options: {
-              cacheName: 'supabase-cache',
-              expiration: { maxEntries: 50, maxAgeSeconds: 300 },
-            },
+            // Supabase responses carry private, per-user data (profiles, claims, auth
+            // tokens). They must always hit the network — never the service-worker
+            // cache, which could show stale state or leak data on shared devices.
+            urlPattern: /^https:\/\/[^/]*\.supabase\.(co|in)\/.*/i,
+            handler: 'NetworkOnly',
           },
           {
             urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,

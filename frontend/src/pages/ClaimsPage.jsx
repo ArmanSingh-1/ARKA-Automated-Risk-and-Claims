@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
-import { supabase } from '../lib/supabase'
+import { supabase, isDemoSession, getDemoProfile } from '../lib/supabase'
 import {
   Shield, CheckCircle2, Clock, XCircle, Activity,
-  ChevronRight, FileText, LogOut, LayoutDashboard,
-  MapPin, CloudRain, Thermometer, Wind, AlertTriangle
+  ChevronRight, FileText, CloudRain, Thermometer, Wind, AlertTriangle
 } from 'lucide-react'
+import AppNav from '../components/AppNav'
+import { PAYOUT_RATE } from '../lib/triggers'
 
 const STATUS_META = {
   auto_approved: { label: 'Auto-Approved', color: '#22c55e', bg: 'rgba(34,197,94,0.08)',  border: 'rgba(34,197,94,0.2)',  Icon: CheckCircle2 },
@@ -44,33 +45,9 @@ const MOCK_CLAIMS = [
   },
 ]
 
-function AppNav({ profile }) {
-  const navigate = useNavigate()
-  const location = useLocation()
-  const path     = location.pathname
-  return (
-    <nav className="app-nav">
-      <img src="/logo.png" alt="ARKA" className="app-nav-logo" />
-      <div className="app-nav-links">
-        {[
-          { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
-          { to: '/claims',    icon: FileText,         label: 'Claims'    },
-          { to: '/policy',    icon: Shield,           label: 'Policy'    },
-        ].map(({ to, icon: Icon, label }) => (
-          <button key={to} className={`app-nav-link ${path === to ? 'app-nav-active' : ''}`} onClick={() => navigate(to)}>
-            <Icon size={15} />{label}
-          </button>
-        ))}
-      </div>
-      <div className="app-nav-right">
-        {profile?.city && <span className="app-nav-chip"><MapPin size={10} /> {profile.city}</span>}
-        <button className="app-nav-signout" onClick={() => supabase.auth.signOut()}><LogOut size={14} /> Sign Out</button>
-      </div>
-    </nav>
-  )
-}
+const rupees = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`
 
-function ClaimCard({ claim, onAppeal }) {
+function ClaimCard({ claim, appealed, onAppeal }) {
   const [expanded, setExpanded] = useState(false)
   const trig   = TRIGGER_META[claim.trigger_type] || { label: claim.trigger_type, color: '#f59e0b', Icon: AlertTriangle }
   const status = STATUS_META[claim.status] || STATUS_META.under_review
@@ -110,7 +87,7 @@ function ClaimCard({ claim, onAppeal }) {
 
         <div className="claim-payout">
           <div className="claim-payout-amount">
-            {claim.payout_amount > 0 ? `₹${claim.payout_amount.toLocaleString('en-IN')}` : '—'}
+            {Number(claim.payout_amount) > 0 ? rupees(claim.payout_amount) : '—'}
           </div>
           <div className="claim-payout-label">{claim.status === 'rejected' ? 'no payout' : 'payout'}</div>
         </div>
@@ -126,15 +103,13 @@ function ClaimCard({ claim, onAppeal }) {
         <div className="claim-detail">
           <div className="claim-detail-grid">
             {[
-              ['Claim reference', claim.id.slice(0, 8).toUpperCase()],
+              ['Claim reference', String(claim.id ?? '').slice(0, 8).toUpperCase() || '—'],
               ['Trigger type',    trig.label],
               ['Zone',            claim.zone],
-              ['Disruption level',`${claim.disruption_level} — ${claim.disruption_level === 'Red' ? '100%' : '50%'} payout rate`],
+              ['Disruption level', PAYOUT_RATE[claim.disruption_level] != null ? `${claim.disruption_level} — ${PAYOUT_RATE[claim.disruption_level]}% payout rate` : (claim.disruption_level || '—')],
               ['Fraud score',     claim.fraud_score != null ? `${claim.fraud_score}/100 — ${claim.fraud_score < 35 ? 'Low risk' : claim.fraud_score < 65 ? 'Medium' : 'High risk'}` : 'N/A'],
               ['Premium at filing',claim.premium_at_claim ? `₹${claim.premium_at_claim}` : '—'],
-              ['Original payout',   claim.payout_amount > 0 ? `₹${claim.payout_amount.toLocaleString('en-IN')}` : 'None'],
-              ['Weekly UPI autopay deduction', `₹${Math.round(claim.payout_amount * 0.2).toLocaleString('en-IN')} (20% placeholder)`],
-              ['Final payout amount', claim.payout_amount > 0 ? `₹${Math.round(claim.payout_amount * 0.8).toLocaleString('en-IN')}` : 'None'],
+              ['Payout amount',    Number(claim.payout_amount) > 0 ? rupees(claim.payout_amount) : 'None'],
               ['Filed at',        new Date(claim.created_at).toLocaleString('en-IN')],
               ...(claim.paid_at ? [['Paid at', new Date(claim.paid_at).toLocaleString('en-IN')]] : []),
             ].map(([l, v]) => (
@@ -149,14 +124,14 @@ function ClaimCard({ claim, onAppeal }) {
             <div className="claim-notes"><span className="claim-notes-l">System notes: </span>{claim.notes}</div>
           )}
 
-          <div className="claim-upi-note" style={{ background: 'rgba(245,158,11,0.08)', border: '1px solid rgba(245,158,11,0.2)', borderRadius: '6px', padding: '12px', marginTop: '12px', fontSize: '13px', color: '#f59e0b' }}>
-            <strong>UPI Autopay:</strong> Weekly UPI deduction is a placeholder feature. Real UPI integration to be implemented.
-          </div>
-
           {claim.status === 'rejected' && (
-            <button className="claim-appeal-btn" onClick={() => onAppeal(claim)}>
-              <FileText size={13} /> Submit Appeal
-            </button>
+            appealed ? (
+              <div className="claim-review-note">Appeal submitted. The ARKA review team will respond within 48 hours.</div>
+            ) : (
+              <button className="claim-appeal-btn" onClick={() => onAppeal(claim)}>
+                <FileText size={13} /> Submit Appeal
+              </button>
+            )
           )}
           {claim.status === 'under_review' && (
             <div className="claim-review-note">
@@ -169,11 +144,38 @@ function ClaimCard({ claim, onAppeal }) {
   )
 }
 
-function AppealModal({ claim, onClose }) {
-  const [text, setText] = useState('')
-  const [sent, setSent] = useState(false)
+function AppealModal({ claim, userId, demo, onClose, onSubmitted }) {
+  const [text, setText]     = useState('')
+  const [sent, setSent]     = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [error, setError]   = useState('')
   if (!claim) return null
   const trig = TRIGGER_META[claim.trigger_type] || { label: claim.trigger_type }
+
+  const submit = async () => {
+    const message = text.trim()
+    if (message.length < 10) return
+    setSaving(true); setError('')
+    try {
+      // Illustrative / demo claims have no row to attach an appeal to.
+      if (!claim.is_mock && !demo) {
+        const { error: dbError } = await supabase
+          .from('claim_appeals')
+          .insert({ claim_id: claim.id, user_id: userId, message })
+        if (dbError) {
+          if (dbError.code === '23505') throw new Error('You have already appealed this claim.')
+          throw new Error('Could not submit your appeal. Please try again.')
+        }
+      }
+      onSubmitted(claim.id)
+      setSent(true)
+    } catch (e) {
+      setError(e.message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal-box" onClick={e => e.stopPropagation()}>
@@ -185,14 +187,15 @@ function AppealModal({ claim, onClose }) {
               Provide additional context or supporting information for this claim.
             </p>
             <textarea
-              className="modal-textarea" rows={5}
+              className="modal-textarea" rows={5} maxLength={2000}
               placeholder="Describe why you believe this claim should be reconsidered. Include any relevant observations about zone conditions, platform activity, or other supporting details."
               value={text} onChange={e => setText(e.target.value)}
             />
+            {error && <div className="alert alert-error" role="alert"><AlertTriangle size={14} /><span>{error}</span></div>}
             <div className="modal-actions">
               <button className="modal-cancel" onClick={onClose}>Cancel</button>
-              <button className="modal-submit" onClick={() => text.trim().length > 10 && setSent(true)} disabled={text.trim().length < 10}>
-                Submit Appeal
+              <button className="modal-submit" onClick={submit} disabled={saving || text.trim().length < 10}>
+                {saving ? 'Submitting...' : 'Submit Appeal'}
               </button>
             </div>
           </>
@@ -218,22 +221,54 @@ export default function ClaimsPage() {
   const [loading, setLoading]     = useState(true)
   const [appealTarget, setAppeal] = useState(null)
   const [filter, setFilter]       = useState('all')
+  const [userId, setUserId]       = useState(null)
+  const [loadError, setLoadError] = useState('')
+  const [appealsNote, setAppealsNote] = useState('')
+  const [appealed, setAppealed]   = useState(() => new Set())
+  const demo = isDemoSession()
 
   useEffect(() => {
     const load = async () => {
+      // Demo mode (VITE_DEMO_MODE=true): local profile + illustrative claims only.
+      if (demo) {
+        setProfile(getDemoProfile())
+        setClaims(MOCK_CLAIMS)
+        setLoading(false)
+        return
+      }
+
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) { navigate('/login'); return }
+      setUserId(user.id)
+
       const { data: prof } = await supabase.from('profiles').select('*').eq('id', user.id).single()
       setProfile(prof)
-      try {
-        const { data: real, error } = await supabase
-          .from('claims').select('*').eq('user_id', user.id).order('created_at', { ascending: false })
-        setClaims(!error && real?.length > 0 ? real : MOCK_CLAIMS)
-      } catch { setClaims(MOCK_CLAIMS) }
+
+      const { data: real, error } = await supabase
+        .from('claims').select('*').eq('user_id', user.id).order('created_at', { ascending: false })
+      if (error) {
+        // Never show made-up claims in place of a real failure.
+        setLoadError('Could not load your claims right now. Please refresh in a moment.')
+        setClaims([])
+      } else {
+        setClaims(real?.length > 0 ? real : MOCK_CLAIMS)   // illustrative samples only when there are none
+        const { data: appeals, error: appealsError } = await supabase.from('claim_appeals').select('claim_id')
+        if (appealsError) {
+          // e.g. supabase_schema.sql not re-run yet, so claim_appeals doesn't exist.
+          console.error('[ARKA] could not load appeals:', appealsError)
+          setAppealsNote('Appeal status is unavailable right now, so previously submitted appeals may not be shown.')
+        } else {
+          setAppealed(new Set((appeals || []).map(a => a.claim_id)))
+        }
+      }
       setLoading(false)
     }
-    load()
-  }, [navigate])
+    load().catch((err) => {
+      console.error('[ARKA] claims load failed:', err)
+      setLoadError('Could not load your claims right now. Please refresh in a moment.')
+      setLoading(false)
+    })
+  }, [navigate, demo])
 
   if (loading) return <div className="app-loading"><div className="loading-spinner" /></div>
 
@@ -246,7 +281,10 @@ export default function ClaimsPage() {
     total:     claims.length,
     approved:  claims.filter(c => ['auto_approved','paid_out'].includes(c.status)).length,
     pending:   claims.filter(c => ['under_review','processing'].includes(c.status)).length,
-    totalPaid: claims.reduce((s, c) => s + (c.payout_amount || 0), 0),
+    // Only money that has actually been paid out (rejected / pending claims excluded)
+    totalPaid: claims
+      .filter(c => c.status === 'paid_out' || (c.status === 'auto_approved' && c.paid_at))
+      .reduce((s, c) => s + Number(c.payout_amount || 0), 0),
   }
 
   return (
@@ -261,6 +299,8 @@ export default function ClaimsPage() {
           <p className="claims-h1-sub">
             Claims are auto-initiated by ARKA when a parametric trigger fires in your delivery zone. No action is needed from you.
           </p>
+          {appealsNote && <div className="alert alert-error" role="status"><AlertTriangle size={14} /><span>{appealsNote}</span></div>}
+          {loadError && <div className="alert alert-error" role="alert"><AlertTriangle size={14} /><span>{loadError}</span></div>}
           {claims.some(c => c.is_mock) && (
             <div className="claims-demo-notice">
               Showing illustrative demo claims. Your actual claims will appear here automatically when a trigger is detected.
@@ -274,7 +314,7 @@ export default function ClaimsPage() {
             { label: 'Total Claims',       val: stats.total,    color: '#fff'    },
             { label: 'Approved or Paid',   val: stats.approved, color: '#22c55e' },
             { label: 'Under Review',       val: stats.pending,  color: '#f59e0b' },
-            { label: 'Total Amount Paid',  val: `₹${stats.totalPaid.toLocaleString('en-IN')}`, color: '#60a5fa' },
+            { label: 'Total Amount Paid',  val: rupees(stats.totalPaid), color: '#60a5fa' },
           ].map(s => (
             <div key={s.label} className="claims-stat-card">
               <div className="claims-stat-val" style={{ color: s.color }}>{s.val}</div>
@@ -343,7 +383,7 @@ export default function ClaimsPage() {
           </div>
         ) : (
           <div className="claims-list">
-            {filtered.map(c => <ClaimCard key={c.id} claim={c} onAppeal={setAppeal} />)}
+            {filtered.map(c => <ClaimCard key={c.id} claim={c} appealed={appealed.has(c.id)} onAppeal={setAppeal} />)}
           </div>
         )}
 
@@ -370,7 +410,12 @@ export default function ClaimsPage() {
         <p className="dash-footer-note">ARKA · Automated Risk and Claims Assistant · v1.0</p>
       </div>
 
-      <AppealModal claim={appealTarget} onClose={() => setAppeal(null)} />
+      <AppealModal
+        key={appealTarget?.id}
+        claim={appealTarget} userId={userId} demo={demo}
+        onClose={() => setAppeal(null)}
+        onSubmitted={(id) => setAppealed(prev => new Set(prev).add(id))}
+      />
     </div>
   )
 }

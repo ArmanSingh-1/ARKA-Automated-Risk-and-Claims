@@ -29,7 +29,7 @@ BEGIN
     avg_weekly_income, avg_weekly_hours, avg_weekly_deliveries,
     upi_id, onboarding_complete, policy_status,
     plan_type, plan_start_date, plan_expires_at, plan_premium_inr,
-    risk_score, premium_tier, weeks_paid, created_at, updated_at
+    risk_score, premium_tier, weeks_paid, coverage_days_paid, created_at, updated_at
   ) VALUES (
     arjun_id,
     'Arjun Sharma',
@@ -48,9 +48,10 @@ BEGIN
     NOW() - INTERVAL '84 days',   -- started 12 weeks ago
     NOW() + INTERVAL '7 days',    -- expires next week
     95.00,
-    62,
-    1,
+    35,           -- matches risk_scoring.py (income >= 7000)
+    1,            -- chose the 1 % tier: 1 % of 9,500 = 95
     12,
+    84,           -- 12 weeks of cover bought
     NOW() - INTERVAL '84 days',
     NOW()
   )
@@ -74,6 +75,7 @@ BEGIN
     risk_score            = EXCLUDED.risk_score,
     premium_tier          = EXCLUDED.premium_tier,
     weeks_paid            = EXCLUDED.weeks_paid,
+    coverage_days_paid    = EXCLUDED.coverage_days_paid,
     updated_at            = NOW();
 
   -- ==========================================================
@@ -86,7 +88,7 @@ BEGIN
     avg_weekly_income, avg_weekly_hours, avg_weekly_deliveries,
     upi_id, onboarding_complete, policy_status,
     plan_type, plan_start_date, plan_expires_at, plan_premium_inr,
-    risk_score, premium_tier, weeks_paid, created_at, updated_at
+    risk_score, premium_tier, weeks_paid, coverage_days_paid, created_at, updated_at
   ) VALUES (
     priya_id,
     'Priya Patel',
@@ -104,10 +106,11 @@ BEGIN
     'weekly',
     NOW() - INTERVAL '21 days',   -- started 3 weeks ago
     NOW() + INTERVAL '4 days',
-    72.00,
-    45,
-    2,
+    144.00,
+    35,           -- matches risk_scoring.py (income >= 7000)
+    2,            -- chose the 2 % tier: 2 % of 7,200 = 144
     3,
+    21,           -- 3 weeks of cover bought
     NOW() - INTERVAL '21 days',
     NOW()
   )
@@ -131,6 +134,7 @@ BEGIN
     risk_score            = EXCLUDED.risk_score,
     premium_tier          = EXCLUDED.premium_tier,
     weeks_paid            = EXCLUDED.weeks_paid,
+    coverage_days_paid    = EXCLUDED.coverage_days_paid,
     updated_at            = NOW();
 
   -- ==========================================================

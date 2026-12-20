@@ -7,7 +7,7 @@
 > **Implementation status (December 2026).** This document describes the target design. The current prototype differs as follows:
 >
 > | Component | Design | Current build |
-> |---|---|---|
+> | --- | --- | --- |
 > | Auth | Firebase, OTP, JWT | Supabase Auth with email and password |
 > | Database | PostgreSQL | Supabase (PostgreSQL) |
 > | Duplicate-claim cache | Redis | Not built |
@@ -20,7 +20,7 @@
 ## 8. Tech Stack
 
 | Layer | Technology | Purpose |
-|---|---|---|
+| --- | --- | --- |
 | **Frontend** | React JS (PWA) | Worker-facing UI + Admin dashboard |
 | **Backend** | Python — FastAPI | REST API, ML model serving, claim processing |
 | **ML / Data** | scikit-learn, pandas, NumPy | Risk assessment models, fraud detection |
@@ -38,7 +38,7 @@
 
 ARKA is built as a three-tier architecture: a React PWA frontend, a FastAPI Python backend, and a set of decoupled background services for data ingestion, ML inference, and payment processing. Every component is stateless and independently scalable.
 
-```
+```md
 ╔══════════════════════════════════════════════════════════════════════════════╗
 ║                         FRONTEND — React PWA                                 ║
 ║                                                                              ║

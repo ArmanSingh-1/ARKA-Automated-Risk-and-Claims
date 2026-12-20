@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
-import { Link } from 'react-router-dom'
-import { supabase, DEMO_MODE } from '../lib/supabase'
+import { Link, useLocation } from 'react-router-dom'
+import { supabase, DEMO_MODE, SITE_URL } from '../lib/supabase'
 import {
   Shield, Mail, Lock, Eye, EyeOff,
   AlertCircle, ArrowRight, CheckCircle2, Bike
@@ -12,7 +12,8 @@ export default function LoginPage() {
   const [showPass, setShowPass]     = useState(false)
   const [loading, setLoading]       = useState(false)
   const [error, setError]           = useState('')
-  const [success, setSuccess]       = useState('')
+  const location = useLocation()
+  const [success, setSuccess]       = useState(location.state?.notice || '')
 
   const validate = () => {
     if (!email.trim()) return 'Enter your email address.'
@@ -61,7 +62,7 @@ export default function LoginPage() {
     setLoading(true)
     try {
       const { error: resetError } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
-        redirectTo: `${window.location.origin}/reset-password`,
+        redirectTo: `${SITE_URL}/reset-password`,
       })
       if (resetError) throw resetError
       setSuccess('Password reset link sent. Check your inbox.')
@@ -92,7 +93,7 @@ export default function LoginPage() {
         {/* Header */}
         <header className="auth-header">
           <div className="arka-logo">
-            <img src="/logo.png" alt="ARKA Logo" className="arka-logo-img" />
+            <img src="/logo.webp" alt="ARKA Logo" className="arka-logo-img" />
           </div>
 
           <div className="auth-headline">

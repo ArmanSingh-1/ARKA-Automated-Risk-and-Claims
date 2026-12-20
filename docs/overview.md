@@ -7,6 +7,7 @@
 ## 1. Persona & Scenario
 
 ### Our Persona: Q-Commerce Delivery Partners
+
 We focus on delivery partners working for **Zepto, Blinkit, and Swiggy Instamart** — hyperlocal, high-frequency delivery agents who operate across urban micro-zones and are uniquely vulnerable to short, sharp environmental disruptions.
 
 ---
@@ -42,7 +43,7 @@ The application workflow is divided into three major sections:
 ### Section 1 — Onboarding
 
 | Step | Description |
-|---|---|
+| --- | --- |
 | Register / Login | Mobile number or email via OTP verification |
 | OTP Verification | Phone or email-based identity confirmation |
 | Create User Account | User record created in the database |
@@ -54,7 +55,7 @@ The application workflow is divided into three major sections:
 ### Section 2 — Policy & Verification
 
 | Step | Description |
-|---|---|
+| --- | --- |
 | Enroll in Insurance Policy | Policy document issued with coverage terms |
 | Platform Verification | API or mock call to confirm active delivery partner status |
 | Verification Status | If Yes → Proceed to Risk Assessment. If No → Reject |
@@ -72,7 +73,7 @@ The application workflow is divided into three major sections:
 ### Section 3 — Claims Processing
 
 | Step | Description |
-|---|---|
+| --- | --- |
 | Automated Data Fetch | Weather API, AQI API, and Traffic API data is pulled and stored |
 | Detect Disruptions | System scans for parametric threshold breaches (rainfall, temperature, AQI, flood, curfew) |
 | Claim Initiation | Auto-triggered by system OR manually initiated by the user |

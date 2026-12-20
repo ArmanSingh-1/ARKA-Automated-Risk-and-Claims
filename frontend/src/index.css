@@ -125,7 +125,7 @@ body {
   position: fixed;
   /* overscan hides the watermark entirely and prevents blur edge bleed */
   inset: -100px;
-  background: url('/bg.png') no-repeat center center / cover;
+  background: url('/bg.webp') no-repeat center center / cover;
   /*filter: blur(16px) brightness(0.6);*/
   z-index: 0;
   pointer-events: none;
@@ -1083,7 +1083,7 @@ body {
   content: '';
   position: fixed;
   inset: -100px;
-  background: url('/bg.png') no-repeat center / cover;
+  background: url('/bg.webp') no-repeat center / cover;
   opacity: 0.12;
   pointer-events: none;
   z-index: 0;
@@ -2154,6 +2154,7 @@ body {
   width: 5px; height: 5px; border-radius: 50%; background: #22c55e;
   animation: pulse 1.8s ease infinite; display: inline-block;
 }
+.live-dot-off { background: #ef4444; animation: none; }
 
 /* Data rows */
 .dash-row   { display: flex; justify-content: space-between; gap: 8px; padding: 9px 0; border-bottom: 1px solid rgba(255,255,255,0.04); font-size: 13px; }

@@ -1,6 +1,9 @@
 import React, { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { API_URL } from '../lib/supabase'
+import { TRIGGERS, DATA_SOURCES, snapshotAlerts } from '../lib/triggers'
+import { formatZone } from '../lib/zones'
+import { weeklyPremium, maxPayout } from '../lib/pricing'
 import {
   Shield, ArrowRight, ChevronDown, Activity, CloudRain,
   Thermometer, Wind, AlertTriangle, Waves, Lock, MapPin,
@@ -9,24 +12,18 @@ import {
 
 const BACKEND = API_URL
 
-const TRIGGERS = [
-  { Icon: CloudRain,     title: 'Heavy Rainfall',    threshold: '> 15mm in 3 hours',       level: 'Red',    color: '#60a5fa', pct: 100,
-    desc: 'Waterlogged roads and platform order suppression across the affected zone.' },
-  { Icon: Thermometer,   title: 'Extreme Heat',       threshold: '> 43°C + Humidity > 40%', level: 'Orange', color: '#f59e0b', pct: 50,
-    desc: 'Heat index makes sustained outdoor riding unsafe. Platforms see significant activity drops.' },
-  { Icon: Wind,          title: 'Severe Air Quality', threshold: 'AQI > 300 for 3+ hours',  level: 'Orange', color: '#a78bfa', pct: 50,
-    desc: 'Hazardous air quality. Outdoor work advisories issued across the delivery zone.' },
-  { Icon: AlertTriangle, title: 'Traffic Lockdown',   threshold: 'Congestion > 90% or Curfew',level: 'Red',  color: '#ef4444', pct: 100,
-    desc: 'Government curfew, protest blockades, or arterial road closures in the zone.' },
-  { Icon: Waves,         title: 'Flood / Waterlogging',threshold: '> 50mm in 6hrs + IMD Alert',level: 'Red', color: '#22c55e', pct: 100,
-    desc: 'Composite trigger — sustained rainfall AND an official waterlogging alert. Highest payout tier.' },
-]
+// Case-study arithmetic (illustrative). A normal working day earns 20 % of the
+// weekly income; during the rainfall event the rider completed 4 of his usual 22
+// deliveries per day, for 4 days. Everything shown derives from these constants.
+const DAILY_SHARE    = 0.2
+const EVENT_DAYS     = 4
+const DELIVERED_RATE = 4 / 22
+const LOSS_SHARE     = EVENT_DAYS * DAILY_SHARE * (1 - DELIVERED_RATE)   // ≈ 0.65 of weekly income
 
+// Same formulas the enrollment page and the backend use (lib/pricing.js), so the
+// ₹ shown here is exactly what the user is later quoted for a weekly plan.
 function calcPlan(income, pct) {
-  return {
-    premium: Math.round((income * pct) / 100),
-    payout:  Math.round(income * pct * 20 / 100),
-  }
+  return { premium: weeklyPremium(income, pct), payout: maxPayout(income, pct) }
 }
 
 export default function LandingPage() {
@@ -38,22 +35,37 @@ export default function LandingPage() {
 
   useEffect(() => {
     fetch(`${BACKEND}/api/trigger/latest`)
-      .then(r => r.json())
+      .then(r => (r.ok ? r.json() : null))
       .then(d => { if (d?.status === 'success') setZones(d.data?.slice(0, 5) || []) })
       .catch(() => {})
   }, [])
+
+  const tickerItems = zones.length > 0
+    ? zones
+    : ['sayajigunj', 'waghodia', 'alkapuri', 'makarpura', 'gotri'].map(z => ({ zone_id: `vadodara_${z}`, _placeholder: true }))
 
   const plan1 = calcPlan(income, 1)
   const plan2 = calcPlan(income, 2)
   const plan3 = calcPlan(income, 3)
 
+  // Digits only (no letters, signs or separators) and capped, so what is typed can
+  // never drift away from the income the plans are calculated from.
   const handleIncomeChange = (val) => {
-    setRawIncome(val)
-    const n = parseInt(val.replace(/,/g, ''), 10)
-    if (!isNaN(n) && n > 0) setIncome(Math.min(n, 50000))
+    const digits = val.replace(/\D/g, '').slice(0, 5)
+    const n = parseInt(digits, 10)
+    if (!isNaN(n) && n > 0) {
+      const capped = Math.min(n, 50000)
+      setIncome(capped)
+      setRawIncome(String(capped))
+    } else {
+      setRawIncome(digits === '' ? '' : '0')   // keep the last valid income until a new one is typed
+    }
   }
 
   const t = TRIGGERS[activeTrigger]
+  const lostWeek    = Math.round(income * LOSS_SHARE)
+  const normalDay   = Math.round(income * DAILY_SHARE)
+  const disruptedDay = Math.round(income * DAILY_SHARE * DELIVERED_RATE)
 
   return (
     <div className="land">
@@ -63,40 +75,26 @@ export default function LandingPage() {
         <span className="land-ticker-label">LIVE</span>
         <div className="land-ticker-track">
           <div className="land-ticker-inner">
-            {(zones.length > 0
-              ? zones
-              : ['Sayajigunj','Waghodia','Alkapuri','Makarpura','Gotri'].map(z => ({ zone_id: `vadodara_${z.toLowerCase()}`, _placeholder: true }))
-            ).map((z, i) => {
-              const raw   = (z.zone_id || '').replace('vadodara_', '').replace(/_/g, ' ')
-              const name  = raw.replace(/\b\w/g, c => c.toUpperCase())
-              const alert = !z._placeholder && (z.rainfall_mm >= 15 || z.temperature_c >= 43 || z.aqi_index >= 300)
+            {/* Rendered twice for a seamless loop; the copy is hidden from assistive tech. */}
+            {[0, 1].map(pass => tickerItems.map((z, i) => {
+              const alert = !z._placeholder && snapshotAlerts(z).any
               const info  = z._placeholder
                 ? 'Monitoring active — awaiting next data cycle'
                 : `${z.temperature_c ?? '—'}°C · ${z.rainfall_mm ?? '—'}mm rain · AQI ${z.aqi_index ?? '—'}`
               return (
-                <span key={i} className={`land-ticker-zone ${alert ? 'ticker-alert' : ''}`}>
+                <span key={`${pass}-${i}`} className={`land-ticker-zone ${alert ? 'ticker-alert' : ''}`} aria-hidden={pass === 1 || undefined}>
                   <span className={`ticker-dot ${alert ? 'dot-red' : 'dot-green'}`} />
-                  {name} · {info}
+                  {formatZone(z.zone_id)} · {info}
                 </span>
               )
-            })}
-            {/* Duplicate for seamless loop */}
-            {(zones.length > 0 ? zones : []).map((z, i) => {
-              const name  = (z.zone_id || '').replace('vadodara_', '').replace(/_/g, ' ')
-              return (
-                <span key={`d${i}`} className="land-ticker-zone">
-                  <span className="ticker-dot dot-green" />
-                  {name} · {z.temperature_c ?? '--'}°C · {z.rainfall_mm ?? '--'}mm · AQI {z.aqi_index ?? '--'}
-                </span>
-              )
-            })}
+            }))}
           </div>
         </div>
       </div>
 
       {/* NAV */}
       <nav className="land-nav">
-        <img src="/logo.png" alt="ARKA" className="land-nav-logo" />
+        <img src="/logo.webp" alt="ARKA" className="land-nav-logo" />
         <div className="land-nav-links">
           <a href="#calculator">Calculator</a>
           <a href="#how">How It Works</a>
@@ -157,17 +155,20 @@ export default function LandingPage() {
               </span>
             </div>
 
-            <label className="land-calc-label">Your average weekly income (₹)</label>
+            <label className="land-calc-label" htmlFor="calc-income">Your average weekly income (₹)</label>
             <div className="land-calc-input-wrap">
               <span className="land-calc-rupee">₹</span>
               <input
-                type="text" className="land-calc-input"
+                id="calc-income" type="text" inputMode="numeric" autoComplete="off"
+                className="land-calc-input"
                 value={rawIncome} placeholder="9500"
                 onChange={e => handleIncomeChange(e.target.value)}
+                onBlur={() => setRawIncome(String(income))}
               />
             </div>
             <input
-              type="range" min={1000} max={30000} step={500}
+              type="range" min={1000} max={30000} step={500} aria-label="Weekly income"
+
               value={income} className="land-calc-range"
               onChange={e => { setIncome(Number(e.target.value)); setRawIncome(String(e.target.value)) }}
             />
@@ -196,7 +197,7 @@ export default function LandingPage() {
             <button className="land-calc-cta" onClick={() => navigate('/register')}>
               Register and Select a Plan <ArrowRight size={14} />
             </button>
-            <p className="land-calc-note">Actual premium recalculated after ML risk assessment of your zone and delivery history.</p>
+            <p className="land-calc-note">Weekly premium = 1%, 2% or 3% of your weekly income; you pick the level when you enrol. Daily and monthly plans are priced pro-rata from it.</p>
           </div>
         </div>
       </section>
@@ -237,7 +238,7 @@ export default function LandingPage() {
             <div>
               <div className="land-label" style={{ display: 'block' }}>Case Study</div>
               <h2 className="land-h2">
-                ₹{Math.round(income * 0.61).toLocaleString('en-IN')} lost.<br />One week. No recourse.
+                ₹{lostWeek.toLocaleString('en-IN')} lost.<br />One week. No recourse.
               </h2>
               <p className="land-ravi-p">
                 A Zepto delivery partner in Vadodara averaging <strong>₹{income.toLocaleString('en-IN')}/week</strong>,
@@ -245,13 +246,13 @@ export default function LandingPage() {
               </p>
               <p className="land-ravi-p">
                 During a major rainfall event, 62mm fell in 6 hours. Zepto suppressed orders.
-                He completed 4 deliveries instead of 22 — earning ₹{Math.round(income * 0.25).toLocaleString('en-IN')} instead of
-                ₹{Math.round(income * 0.2).toLocaleString('en-IN')} per day.
-                Weekly income loss: ₹{Math.round(income * 0.61).toLocaleString('en-IN')}.
+                He completed 4 deliveries instead of 22 — earning ₹{disruptedDay.toLocaleString('en-IN')} instead of
+                ₹{normalDay.toLocaleString('en-IN')} per day, for {EVENT_DAYS} days running.
+                Weekly income loss: ₹{lostWeek.toLocaleString('en-IN')}.
               </p>
               <div className="land-ravi-callout">
                 <div style={{ color: '#ef4444', fontSize: 36, fontWeight: 800, lineHeight: 1 }}>
-                  ₹{Math.round(income * 0.61).toLocaleString('en-IN')}
+                  ₹{lostWeek.toLocaleString('en-IN')}
                 </div>
                 <div style={{ fontSize: 13, color: 'rgba(255,255,255,0.4)', marginTop: 4 }}>
                   lost in one week · over 60% of income · no insurance, no platform support
@@ -333,7 +334,7 @@ export default function LandingPage() {
               {[
                 ['Red Disruption',    '100% of eligible payout'],
                 ['Orange Disruption', '50% of eligible payout'],
-                ['Data sources',      'OpenWeatherMap · CPCB AQI · TomTom Traffic'],
+                ['Data sources',      DATA_SOURCES],
               ].map(([l, v]) => (
                 <div key={l} className="land-trigger-payout-row">
                   <span className="land-trigger-payout-l">{l}</span>
@@ -385,7 +386,7 @@ export default function LandingPage() {
       </section>
 
       <footer className="land-footer">
-        <img src="/logo.png" alt="ARKA" style={{ height: 20, filter: 'contrast(3) invert(1) brightness(2)', mixBlendMode: 'screen', opacity: 0.4 }} />
+        <img src="/logo.webp" alt="ARKA" style={{ height: 20, filter: 'contrast(3) invert(1) brightness(2)', mixBlendMode: 'screen', opacity: 0.4 }} />
         <p>ARKA — Automated Risk and Claims Assistant · by MainQuest</p>
         <p style={{ color: 'rgba(255,255,255,0.2)' }}>Parametric Income Protection · Vadodara Pilot · IRDAI Parametric Sandbox · 2025</p>
       </footer>

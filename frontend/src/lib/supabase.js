@@ -58,3 +58,51 @@ export function mockDemoSignup(formData) {
   localStorage.setItem('arka_demo_profile', JSON.stringify(demoUser))
   return { data: { user: { id: fakeUserId } }, error: null }
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Demo-session helpers. EVERY page must go through these instead of reading
+// localStorage directly, so demo state is only ever honoured when
+// VITE_DEMO_MODE=true (a stale `arka_demo_user` key can never act as a login).
+// ─────────────────────────────────────────────────────────────────────────────
+export const isDemoSession = () =>
+  DEMO_MODE && localStorage.getItem('arka_demo_user') === 'true'
+
+export function getDemoProfile() {
+  try {
+    return JSON.parse(localStorage.getItem('arka_demo_profile') || '{}') || {}
+  } catch {
+    return {}
+  }
+}
+
+export function saveDemoProfile(profile) {
+  localStorage.setItem('arka_demo_profile', JSON.stringify(profile))
+}
+
+export function clearDemoSession() {
+  localStorage.removeItem('arka_demo_user')
+  localStorage.removeItem('arka_demo_profile')
+}
+
+/** Sign out of whichever kind of session is active (demo and/or Supabase). */
+export async function signOutEverywhere() {
+  const wasDemo = isDemoSession()
+  // Always drop demo leftovers: a stale demo key must never survive a sign-out.
+  clearDemoSession()
+  if (wasDemo) {
+    window.location.href = '/'
+    return
+  }
+  try {
+    await supabase.auth.signOut()
+  } catch (err) {
+    console.error('[ARKA] signOut failed, clearing the local session instead:', err)
+    try { await supabase.auth.signOut({ scope: 'local' }) } catch { /* nothing more to do */ }
+  }
+}
+
+/** Current Supabase access token (for calling the ARKA backend), or null. */
+export async function getAccessToken() {
+  const { data } = await supabase.auth.getSession()
+  return data?.session?.access_token ?? null
+}

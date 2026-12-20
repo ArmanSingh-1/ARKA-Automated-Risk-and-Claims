@@ -10,22 +10,33 @@ export default function EmailVerificationPage() {
   const [resendSuccess, setResendSuccess] = useState(false)
   const [resendError, setResendError] = useState('')
 
-  // Email saved in location state by RegisterPage
-  const email = location.state?.email || ''
+  // Email comes from RegisterPage (router state, or sessionStorage after a refresh).
+  // If the page was opened directly, let the user type it so resend still works.
+  const savedEmail = (() => {
+    try { return sessionStorage.getItem('arka_pending_email') || '' } catch { return '' }
+  })()
+  const [typedEmail, setTypedEmail] = useState('')
+  const knownEmail = location.state?.email || savedEmail
+  const email = (knownEmail || typedEmail).trim()
 
   useEffect(() => {
     // If already verified and signed in, go to dashboard
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (session) navigate('/dashboard', { replace: true })
-    })
+    const done = () => {
+      // Verified: the pending address is no longer needed.
+      try { sessionStorage.removeItem('arka_pending_email') } catch { /* storage unavailable */ }
+      navigate('/dashboard', { replace: true })
+    }
+    supabase.auth.getSession()
+      .then(({ data: { session } }) => { if (session) done() })
+      .catch((err) => console.error('[ARKA] getSession failed:', err))
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_, session) => {
-      if (session) navigate('/dashboard', { replace: true })
+      if (session) done()
     })
     return () => subscription.unsubscribe()
   }, [navigate])
 
   const handleResend = async () => {
-    if (!email) { setResendError('Email not found. Please register again.'); return }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { setResendError('Enter the email address you registered with.'); return }
     setResendLoading(true); setResendError(''); setResendSuccess(false)
     try {
       const { error } = await supabase.auth.resend({
@@ -53,7 +64,7 @@ export default function EmailVerificationPage() {
         {/* Logo */}
         <div className="auth-header" style={{ marginBottom: 28 }}>
           <div className="arka-logo">
-            <img src="/logo.png" alt="ARKA" className="arka-logo-img" />
+            <img src="/logo.webp" alt="ARKA" className="arka-logo-img" />
           </div>
         </div>
 
@@ -67,10 +78,24 @@ export default function EmailVerificationPage() {
             Check your inbox
           </h1>
           <p style={{ fontSize: 14, color: 'rgba(255,255,255,0.6)', lineHeight: 1.6, marginBottom: 28 }}>
-            We sent a verification link to
-            {email && <><br /><strong style={{ color: '#f1f5f9' }}>{email}</strong></>}
+            {knownEmail
+              ? <>We sent a verification link to<br /><strong style={{ color: '#f1f5f9' }}>{knownEmail}</strong></>
+              : <>We sent a verification link to the email you registered with.</>}
             <br />Click it to activate your ARKA account.
           </p>
+
+          {!knownEmail && (
+            <div className="field-group" style={{ marginBottom: 20, textAlign: 'left' }}>
+              <label className="field-label" htmlFor="verify-email">Your email address</label>
+              <div className="field-wrapper">
+                <input
+                  id="verify-email" type="email" inputMode="email" autoComplete="email"
+                  className="field-input" placeholder="you@example.com"
+                  value={typedEmail} onChange={e => { setTypedEmail(e.target.value); setResendError('') }}
+                />
+              </div>
+            </div>
+          )}
 
           {/* Steps */}
           <div style={{ background: 'rgba(255,255,255,0.03)', borderRadius: 12, border: '1px solid rgba(255,255,255,0.06)', padding: 16, marginBottom: 24, textAlign: 'left' }}>

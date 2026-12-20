@@ -6,7 +6,7 @@
 
 ## 5. Platform Choice — Web & Mobile
 
-**Decision: Dual-Platform — Progressive Web App (PWA) for Workers, Web Dashboard for Admin**
+### Decision: Dual-Platform — Progressive Web App (PWA) for Workers, Web Dashboard for Admin
 
 > **Implementation status.** The worker PWA is built, including install-to-home-screen and service-worker caching. The admin dashboard and push notifications are not built yet.
 
@@ -26,18 +26,21 @@ A PWA is a React web application enhanced with three core browser technologies t
 
 **1. Service Worker — Offline-First Resilience**
 A Service Worker is a background JavaScript process that sits between the app and the network. For ARKA, this means:
+
 - A worker can open the app, check their policy status, and view their last payout — even with zero network connectivity (common during heavy rain or in low-signal delivery zones).
 - Claim status and profile data are cached locally on the device. The app syncs automatically when connectivity is restored.
 - During a disruption event (when network is most unreliable), the worker still sees a clear status screen rather than a broken loading spinner.
 
 **2. Web App Manifest — Install to Home Screen**
 The manifest file tells the browser how to present the app when installed. Once a worker visits the ARKA URL and taps "Add to Home Screen" (prompted automatically by Android Chrome):
+
 - The app launches in full-screen mode with no browser chrome — identical to a native app launch experience.
 - It appears on the home screen with the ARKA icon and name, just like Zepto or Swiggy.
 - No Play Store. No download. No update friction — the app updates silently in the background.
 
 **3. Push Notifications — The Critical UX Requirement**
 This is the most important PWA capability for ARKA. Claim payouts and disruption alerts are time-sensitive. Using the Web Push API:
+
 - Workers receive push notifications on their lock screen the moment a claim is approved or a payout is processed — even when the app is not open.
 - The system sends an alert the instant a parametric trigger is detected in their zone: *"Heavy rain alert in your delivery zone. If you're unable to work, a claim may be auto-initiated."*
 - Workers are notified of weekly premium deductions, policy renewal reminders, and claim review updates.
@@ -53,7 +56,7 @@ The admin-side interface — fraud monitoring, loss ratio analytics, zone risk h
 ### Feature Split
 
 | Feature | Worker (PWA — Mobile) | Admin (Web — Desktop) |
-|---|---|---|
+| --- | --- | --- |
 | Onboarding & Registration | Primary | — |
 | Policy Enrollment & Autopay | Primary | — |
 | Claim Notifications (Push) | Lock-screen push | Dashboard alert |

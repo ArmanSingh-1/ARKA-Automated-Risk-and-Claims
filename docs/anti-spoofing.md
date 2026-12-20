@@ -17,7 +17,7 @@ The core insight is this: **GPS coordinates are just one signal. A real delivery
 ARKA's anti-spoofing layer cross-references GPS with a multi-signal behavioral fingerprint:
 
 | Signal | Genuine Stranded Worker | GPS Spoofer (at home) |
-|---|---|---|
+| --- | --- | --- |
 | **Platform activity (Zepto/Zomato API)** | Marked as "unavailable" or "no orders in zone" by the platform itself | Platform may still show them as "online" and receiving order pings |
 | **Accelerometer / motion data** | Motion pattern consistent with a stationary or slowly moving person in bad weather | Completely static — no micro-vibrations consistent with outdoor activity |
 | **Last known delivery location** | Last completed delivery was within or near the disruption zone | Last completed delivery was in a different zone, hours before the event |
@@ -34,7 +34,7 @@ Individual spoofers are detectable. A coordinated ring of 500 requires a second 
 A genuine weather disruption causes organic, staggered claim initiations — workers notice the disruption at different times and file accordingly. A coordinated ring receives a Telegram notification at the same moment and triggers claims within seconds of each other. ARKA detects this through a real-time velocity check:
 
 | Check | Logic | Action |
-|---|---|---|
+| --- | --- | --- |
 | Baseline velocity | Historical average claims per zone per hour | Stored per zone in DB |
 | Spike detection | If claims in zone X within 10 minutes > 3× baseline | Flag entire zone batch |
 | Outcome | Flagged batch held; each individual claim scored independently | Escalated to admin for syndicate review |
@@ -47,7 +47,7 @@ Every worker has a behavioral baseline — their typical working hours, average 
 **Summary — Data Points Used for Ring Detection:**
 
 | Data Point | Purpose |
-|---|---|
+| --- | --- |
 | Claim timestamp spread (seconds between filings) | Temporal clustering → coordinated trigger detection |
 | Platform API active/inactive status | Worker online on Zepto = not stranded |
 | Last delivery zone vs claimed zone | Behavioral baseline deviation |
@@ -61,7 +61,7 @@ The biggest risk of a robust fraud system is **false positives** — flagging an
 
 ARKA handles flagged claims through a **tiered review system** — not a binary approve/reject:
 
-```
+```md
 Claim Submitted
       │
       ▼
