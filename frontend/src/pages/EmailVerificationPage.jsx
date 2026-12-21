@@ -64,7 +64,7 @@ export default function EmailVerificationPage() {
         {/* Logo */}
         <div className="auth-header" style={{ marginBottom: 28 }}>
           <div className="arka-logo">
-            <img src="/logo.webp" alt="ARKA" className="arka-logo-img" />
+            <img src="/logo-dark.webp" alt="ARKA" className="arka-logo-img" />
           </div>
         </div>
 

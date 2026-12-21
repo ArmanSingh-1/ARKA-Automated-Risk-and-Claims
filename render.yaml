@@ -1,0 +1,35 @@
+# Render Blueprint for the ARKA backend (Phase 2). Create it via
+# Render dashboard -> New -> Blueprint -> pick this repo. Secrets (sync: false) are
+# prompted for in the dashboard and never live in git.
+services:
+  - type: web
+    name: arka-backend
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    plan: free
+    healthCheckPath: /
+    autoDeploy: true
+    envVars:
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: WEATHER_API_KEY
+        sync: false
+      - key: AQI_API_KEY
+        sync: false
+      - key: TRAFFIC_API_KEY
+        sync: false
+      - key: ADMIN_API_KEY
+        generateValue: true
+      - key: FRONTEND_URL
+        sync: false          # e.g. https://arka.vercel.app (no trailing slash needed)
+      - key: PAYMENT_MODE
+        value: sandbox
+      # Default: the in-process scheduler plus the built-in keep-alive self-ping
+      # (RENDER_EXTERNAL_URL is set by Render automatically). If the instance still
+      # sleeps and readings stop, set ENABLE_SCHEDULER=false and call
+      # POST /api/trigger/run-now every 10 min from an external cron (docs/deployment.md).
+      - key: ENABLE_SCHEDULER
+        value: "true"

@@ -14,6 +14,7 @@ def fetch_weather_data(lat: float, lon: float) -> dict:
     Returns {} when the key is missing or the call fails. Individual fields the
     provider omits come back as None (never as a made-up 0), except rainfall_mm
     which OpenWeatherMap omits when there is no precipitation (0.0).
+    rainfall_window_h says whether rainfall_mm is a 3-hour or a 1-hour total.
     """
     api_key = os.getenv("WEATHER_API_KEY")
     if not api_key:
@@ -38,7 +39,16 @@ def fetch_weather_data(lat: float, lon: float) -> dict:
     wind_ms = to_float(wind.get("speed"))
     rain_1h = to_float(rain.get("1h"))
     rain_3h = to_float(rain.get("3h"))
-    rainfall = rain_1h if rain_1h is not None else (rain_3h if rain_3h is not None else 0.0)
+    # The heavy-rainfall trigger is "> 15 mm in 3 hours", so prefer the 3-hour total.
+    # A 1-hour total is only a LOWER BOUND of the 3-hour total: it can miss an alert but
+    # never raise a false one. rainfall_window_h records which window rainfall_mm covers,
+    # so the two are never mixed up downstream. No precipitation reported -> 0.0, window None.
+    if rain_3h is not None:
+        rainfall, window_h = rain_3h, 3
+    elif rain_1h is not None:
+        rainfall, window_h = rain_1h, 1
+    else:
+        rainfall, window_h = 0.0, None
     feels_like = to_float(main.get("feels_like"))
 
     return {
@@ -47,6 +57,7 @@ def fetch_weather_data(lat: float, lon: float) -> dict:
         "heat_index_c":  feels_like,
         "wind_speed":    round(wind_ms * 3.6, 2) if wind_ms is not None else None,
         "rainfall_mm":   rainfall,
+        "rainfall_window_h": window_h,
         "humidity_pct":  to_float(main.get("humidity")),
         "visibility":    to_float(data.get("visibility")),
     }

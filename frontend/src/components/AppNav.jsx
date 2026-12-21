@@ -16,15 +16,17 @@ export default function AppNav({ profile }) {
 
   return (
     <nav className="app-nav">
-      <img src="/logo.webp" alt="ARKA" className="app-nav-logo" />
+      <img src="/logo-dark.webp" alt="ARKA" className="app-nav-logo" />
       <div className="app-nav-links">
         {LINKS.map(({ to, icon: Icon, label }) => (
           <button
             key={to}
             className={`app-nav-link ${path === to ? 'app-nav-active' : ''}`}
             onClick={() => navigate(to)}
+            aria-label={label}
+            aria-current={path === to ? 'page' : undefined}
           >
-            <Icon size={15} />{label}
+            <Icon size={15} aria-hidden="true" /><span className="app-nav-label">{label}</span>
           </button>
         ))}
       </div>
@@ -35,8 +37,8 @@ export default function AppNav({ profile }) {
         {profile?.platform && (
           <span className="app-nav-chip" style={{ textTransform: 'capitalize' }}>{profile.platform}</span>
         )}
-        <button className="app-nav-signout" onClick={signOutEverywhere}>
-          <LogOut size={14} /> Sign Out
+        <button className="app-nav-signout" onClick={signOutEverywhere} aria-label="Sign out">
+          <LogOut size={14} aria-hidden="true" /> <span className="app-nav-label">Sign Out</span>
         </button>
       </div>
     </nav>

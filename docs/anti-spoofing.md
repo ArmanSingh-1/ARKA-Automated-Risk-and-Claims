@@ -42,7 +42,7 @@ A genuine weather disruption causes organic, staggered claim initiations — wor
 This means a genuine mass disruption (where many workers legitimately claim at once) is still handled correctly — each individual claim in the flagged batch goes through full fraud scoring independently. Only claims that also fail individual-level checks are rejected.
 
 **Historical Behavioral Deviation Score**
-Every worker has a behavioral baseline — their typical working hours, average active days per week, zones they operate in. A claim that falls entirely outside this baseline (e.g., a worker who never operates in Andheri East suddenly claims a disruption there) is scored as high-anomaly by the decision tree model.
+Every worker has a behavioral baseline — their typical working hours, average active days per week, zones they operate in. A claim that falls entirely outside this baseline (e.g., a worker who never operates in Andheri East suddenly claims a disruption there) is scored as high-anomaly by the Random Forest fraud model.
 
 **Summary — Data Points Used for Ring Detection:**
 

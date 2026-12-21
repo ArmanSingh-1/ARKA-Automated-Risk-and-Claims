@@ -107,7 +107,7 @@ function ClaimCard({ claim, appealed, onAppeal }) {
               ['Trigger type',    trig.label],
               ['Zone',            claim.zone],
               ['Disruption level', PAYOUT_RATE[claim.disruption_level] != null ? `${claim.disruption_level} — ${PAYOUT_RATE[claim.disruption_level]}% payout rate` : (claim.disruption_level || '—')],
-              ['Fraud score',     claim.fraud_score != null ? `${claim.fraud_score}/100 — ${claim.fraud_score < 35 ? 'Low risk' : claim.fraud_score < 65 ? 'Medium' : 'High risk'}` : 'N/A'],
+              ['Fraud score',     claim.fraud_score != null ? `${claim.fraud_score}/100 — ${claim.fraud_score <= 35 ? 'Low risk' : claim.fraud_score <= 65 ? 'Medium' : 'High risk'}` : 'N/A'],
               ['Premium at filing',claim.premium_at_claim ? `₹${claim.premium_at_claim}` : '—'],
               ['Payout amount',    Number(claim.payout_amount) > 0 ? rupees(claim.payout_amount) : 'None'],
               ['Filed at',        new Date(claim.created_at).toLocaleString('en-IN')],
@@ -149,6 +149,16 @@ function AppealModal({ claim, userId, demo, onClose, onSubmitted }) {
   const [sent, setSent]     = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError]   = useState('')
+
+  // Never close while the appeal is being saved; Escape closes otherwise.
+  const close = () => { if (!saving) onClose() }
+  useEffect(() => {
+    if (!claim) return undefined
+    const onKey = (e) => { if (e.key === 'Escape' && !saving) onClose() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [claim, saving, onClose])
+
   if (!claim) return null
   const trig = TRIGGER_META[claim.trigger_type] || { label: claim.trigger_type }
 
@@ -177,7 +187,7 @@ function AppealModal({ claim, userId, demo, onClose, onSubmitted }) {
   }
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
+    <div className="modal-overlay" onClick={close}>
       <div className="modal-box" onClick={e => e.stopPropagation()}>
         {!sent ? (
           <>
@@ -193,7 +203,7 @@ function AppealModal({ claim, userId, demo, onClose, onSubmitted }) {
             />
             {error && <div className="alert alert-error" role="alert"><AlertTriangle size={14} /><span>{error}</span></div>}
             <div className="modal-actions">
-              <button className="modal-cancel" onClick={onClose}>Cancel</button>
+              <button className="modal-cancel" onClick={close} disabled={saving}>Cancel</button>
               <button className="modal-submit" onClick={submit} disabled={saving || text.trim().length < 10}>
                 {saving ? 'Submitting...' : 'Submit Appeal'}
               </button>
@@ -277,12 +287,15 @@ export default function ClaimsPage() {
     ? new Date(new Date(profile.plan_start_date).getTime() + 12 * 7 * 86400000)
     : null
   const filtered   = filter === 'all' ? claims : claims.filter(c => c.status === filter)
+  // Illustrative sample claims are shown in the list, but a real account's totals only
+  // ever count real claims. (Demo mode is all samples, so it counts them.)
+  const statClaims = demo ? claims : claims.filter(c => !c.is_mock)
   const stats = {
-    total:     claims.length,
-    approved:  claims.filter(c => ['auto_approved','paid_out'].includes(c.status)).length,
-    pending:   claims.filter(c => ['under_review','processing'].includes(c.status)).length,
+    total:     statClaims.length,
+    approved:  statClaims.filter(c => ['auto_approved','paid_out'].includes(c.status)).length,
+    pending:   statClaims.filter(c => ['under_review','processing'].includes(c.status)).length,
     // Only money that has actually been paid out (rejected / pending claims excluded)
-    totalPaid: claims
+    totalPaid: statClaims
       .filter(c => c.status === 'paid_out' || (c.status === 'auto_approved' && c.paid_at))
       .reduce((s, c) => s + Number(c.payout_amount || 0), 0),
   }
@@ -303,7 +316,7 @@ export default function ClaimsPage() {
           {loadError && <div className="alert alert-error" role="alert"><AlertTriangle size={14} /><span>{loadError}</span></div>}
           {claims.some(c => c.is_mock) && (
             <div className="claims-demo-notice">
-              Showing illustrative demo claims. Your actual claims will appear here automatically when a trigger is detected.
+              Showing illustrative sample claims (not counted in your totals). Your actual claims will appear here automatically when a trigger is detected.
             </div>
           )}
         </div>
@@ -350,6 +363,7 @@ export default function ClaimsPage() {
             { key: 'paid_out',      label: 'Paid Out' },
             { key: 'auto_approved', label: 'Approved' },
             { key: 'under_review',  label: 'Under Review' },
+            { key: 'processing',    label: 'Processing' },
             { key: 'rejected',      label: 'Rejected' },
           ].map(f => (
             <button

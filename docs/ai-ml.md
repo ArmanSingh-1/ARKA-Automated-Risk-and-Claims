@@ -4,7 +4,7 @@
 
 ---
 
-> **Implementation status.** Built: a global linear income model (scikit-learn SGD regressor trained on `backend/data/ARKA_1.csv`), per-worker fine-tuning once a worker has 12 weeks of history, and a rule-based risk score served by `/api/risk/predict-user`. Not yet built: the Random Forest ensemble, the six-layer fraud pipeline, and automatic claim initiation. Weather, AQI, and traffic readings are collected every 10 minutes but are not yet evaluated against the trigger thresholds.
+> **Implementation status.** Built: a global income model (scikit-learn `SGDRegressor` trained on `backend/data/ARKA_1.csv`), per-worker fine-tuning once a worker has 12 weeks of history, and a rule-based risk score served by `/api/risk/predict-user`. Not yet built: the Random Forest fraud classifier, the six-layer fraud pipeline, and automatic claim initiation. Weather, AQI, and traffic readings are collected every 10 minutes but are not yet evaluated against the trigger thresholds.
 
 ## 6. AI/ML Integration
 
@@ -26,45 +26,42 @@ Risk Assessment in ARKA serves two purposes: estimating a worker's **predicted w
 - Zone risk score (historical disruption frequency of the worker's delivery zone)
 - Performance rating (minor weight)
 
-**The Ensemble Model Approach:**
+**How the two outputs are produced today:** the *predicted weekly income* comes from the model below (deliveries, hours and a platform-derived zone-risk value). The *risk score* is currently **income-based** (`backend/app/services/risk_scoring.py`): below ₹3,000/week scores 90, ₹7,000 and above scores 35, linear in between. Zone and platform do not change the score yet.
 
-Rather than relying on a single model, ARKA uses an **ensemble of two complementary models** — a Multi-Linear Regression (MLR) and a Random Forest Regressor (RFR) — combined through a stacking/voting strategy to produce a final prediction that is both accurate and auditable.
+**The Model: SGD Regressor with Per-Worker Fine-Tuning:**
 
-> *Step 1 — Individual Model Training & Fine-Tuning*
+Income prediction uses a **linear regression model trained with stochastic gradient descent** (scikit-learn's `SGDRegressor`). It is deliberately simple: each feature's coefficient is readable, which makes any payout figure explainable to a regulator or auditor, and the model supports incremental updates, which makes per-worker personalisation cheap.
 
-Both models are trained independently on the worker's historical weekly data and then fine-tuned:
+> *Step 1 — Global Model*
 
-- The **MLR** is fine-tuned by iterating on feature weights and normalisation strategy to minimise mean absolute error on the training set. Its primary value is interpretability — each feature's coefficient is readable and explainable to a regulator or auditor.
-- The **RFR** is fine-tuned via hyperparameter search (number of trees, max depth, minimum samples per leaf) to reduce variance without overfitting. It captures non-linear patterns the MLR cannot — such as the compounding effect of bad weather + low delivery zone activity on income.
+- A single global model is trained offline on `backend/data/ARKA_1.csv` (`scripts/train_global_model.py`). Order-level rows are aggregated into synthetic weekly records, features are standardised with a `StandardScaler`, and the model is evaluated on a held-out split before the final artifacts are saved.
+- At inference, standardised inputs are clipped to ±5 standard deviations so an unusual input cannot push the linear model to absurd incomes. A missing performance rating falls back to the training mean.
 
-> *Step 2 — Stacking / Voting Ensemble*
+> *Step 2 — Ephemeral Per-Worker Fine-Tuning*
 
-After individual fine-tuning, the two models are combined:
-
-- Both models independently predict the worker's weekly income.
-- A **weighted average (soft voting)** is used: the MLR prediction carries higher weight for workers with stable, consistent histories (where linear relationships hold well); the RFR carries higher weight when the worker's data shows high variability or zone-level risk factors dominate.
-- For Phase 2, a fixed 50/50 weight split is used as a baseline. In Phase 3, a meta-learner (a lightweight logistic layer) will learn the optimal weighting per worker profile.
+- **New workers (fewer than 12 weeks of history):** the prediction comes straight from the global model.
+- **Established workers (12 or more weeks):** a temporary in-memory copy of the global model is nudged toward the worker's own history with `partial_fit()`, used for that one prediction, then discarded. The shared global model is never modified by any individual worker's data.
 
 > *Step 3 — Output to Income Loss Calculation*
 
-The ensemble's predicted income is used in the payout formula:
+The model's predicted income is used in the payout formula:
 
 ```md
 Baseline Income  = Average of last 12 weeks' actual income
-Predicted Income = Ensemble model output under disruption conditions
+Predicted Income = SGD model output under disruption conditions
 Actual Loss      = (Baseline Income − Predicted Income)
 Final Payout     = min(Actual Loss, Coverage % × Baseline Income)
 ```
 
 **Example:**
 
-- Baseline = ₹9,500 | Ensemble predicted income under disruption = ₹4,500
+- Baseline = ₹9,500 | Predicted income under disruption = ₹4,500
 - Loss % = 52.6% → Actual Loss = ₹4,997
 - Coverage cap at 2% premium tier (40%) = ₹3,800
 - **Final Payout = ₹3,800**
 
-**Why an Ensemble Over a Single Model?**
-A single MLR is transparent but can underfit for workers with irregular income. A single RFR is accurate but opaque — hard to justify payouts to a regulator. The ensemble gets the best of both: the RFR improves accuracy, the MLR provides the explainability layer. In the event of a disputed payout, the MLR coefficients can be shown as evidence of how the figure was calculated.
+**Why a Linear SGD Model?**
+A linear model is transparent: the coefficients show how each feature moves the predicted income, which is what you need when a payout is disputed. SGD training keeps the model light, retrains quickly on new data, and allows the temporary per-worker fine-tuning described above without storing a separate model for every worker.
 
 ---
 
@@ -88,7 +85,7 @@ The six verification layers are executed in sequence:
 
 5. **Weekly Claim Limit Check (Layer 5):** Each worker has a claim frequency ceiling derived from their average deliveries per week and historical claim behaviour. The initial payout rate for new claimants is 100%. After 5 or more approved claims, the rate adjusts to 60% plus a calculated component based on delivery volume. This is not a punitive measure — it is a statistical control that ensures high-frequency claimers are cross-checked more carefully, as genuine disruptions of that frequency are statistically unusual for any single worker.
 
-6. **Anomaly Detection (Layer 6):** A rule-based check combined with a **Decision Tree classifier** evaluates the claim against the worker's historical behavioural baseline. It flags claims filed on days with historically low disruption frequency in the zone, claims submitted outside the worker's typical working hours, and patterns inconsistent with the severity of the reported event. The classifier outputs a **fraud score from 0 to 100**. Scores of 0–35 are auto-approved. Scores of 36–65 are soft-held for manual review with a partial payout released. Scores above 65 are rejected with reason.
+6. **Anomaly Detection (Layer 6):** A rule-based check combined with a **Random Forest classifier** evaluates the claim against the worker's historical behavioural baseline. It flags claims filed on days with historically low disruption frequency in the zone, claims submitted outside the worker's typical working hours, and patterns inconsistent with the severity of the reported event. The classifier outputs a **fraud score from 0 to 100**. Scores of 0–35 are auto-approved. Scores of 36–65 are soft-held for manual review with a partial payout released. Scores above 65 are rejected with reason.
 
 ---
 

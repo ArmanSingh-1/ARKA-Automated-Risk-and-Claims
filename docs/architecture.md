@@ -15,7 +15,7 @@
 > | Claims, fraud pipeline, payouts | FastAPI modules | Not built. Claims shown in the demo are seeded rows |
 > | Admin dashboard | `/admin` web app | Not built |
 > | Trigger monitoring | Runs hourly | Runs every 10 minutes and stores readings, but does not yet evaluate triggers |
-> | Hosting | To be decided | Render for the original demo. Docker and CI/CD are planned |
+> | Hosting | Docker images; frontend on a static host, backend on a container host | See [deployment.md](deployment.md). CI/CD is planned |
 
 ## 8. Tech Stack
 
@@ -71,10 +71,10 @@ ARKA is built as a three-tier architecture: a React PWA frontend, a FastAPI Pyth
     │ Firebase│  │Postgres │   │scikit-  │    │  Redis  │   │  Razorpay   │
     │  Auth   │  │   DB    │   │ learn   │    │  Cache  │   │  (sandbox)  │
     │         │  │         │   │ Models  │    │         │   │  UPI Sim.   │
-    │OTP store│  │Users    │   │MLR Risk │    │Delivery │   │             │
+    │OTP store│  │Users    │   │SGD Risk │    │Delivery │   │             │
     │JWT keys │  │Policies │   │RF Fraud │    │ID Hash  │   │Autopay      │
-    │         │  │Claims   │   │Decision │    │Set (O1) │   │Payout       │
-    │         │  │Payouts  │   │Tree     │    │Session  │   │             │
+    │         │  │Claims   │   │planned  │    │Set (O1) │   │Payout       │
+    │         │  │Payouts  │   │         │    │Session  │   │             │
     └─────────┘  └─────────┘   └────┬────┘    └─────────┘   └─────────────┘
                                     │
 ╔═══════════════════════════════════╪════════════════════════════════════════╗

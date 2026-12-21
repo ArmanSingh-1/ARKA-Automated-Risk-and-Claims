@@ -60,7 +60,7 @@ def load_artifacts() -> bool:
         logger.warning("ML metadata (arka_meta.json) missing — using built-in defaults.")
 
     global_model, global_scaler, model_meta = model, scaler, meta
-    logger.info("✅ Global MLR (SGD) and Scaler loaded successfully.")
+    logger.info("✅ Global SGD regressor and scaler loaded successfully.")
     return True
 
 
@@ -139,13 +139,24 @@ def calculate_personalized_baseline(user_history: list, current_week_features: d
     if not models_loaded():
         raise ModelNotLoadedError("ML models are not loaded. Cannot process claim.")
 
+    # A rider with no deliveries and no hours has no weekly income. The linear model's
+    # intercept would otherwise invent a few hundred rupees for them.
+    if _num(current_week_features, "deliveries", 0.0) <= 0 and _num(current_week_features, "hours", 0.0) <= 0:
+        return 0.0
+
     # 1. Format the target week's features for prediction
     X_current_scaled = _scale(np.array([_row(current_week_features)], dtype=float))
 
-    # 2. If the user is new (probationary, < 12 weeks of data)
+    # Only weeks with a usable actual_income can teach the model anything.
+    user_history = [
+        row for row in (user_history or [])
+        if isinstance(row, dict) and np.isfinite(_num(row, "actual_income", float("nan")))
+    ]
+
+    # 2. If the user is new (probationary, < 12 usable weeks of data)
     # Just use the global model without any personal fine-tuning.
-    if not user_history or len(user_history) < 12:
-        logger.info("User has <12 weeks data. Using Global Baseline.")
+    if len(user_history) < 12:
+        logger.info("User has <12 usable weeks of data. Using Global Baseline.")
         predicted_income = global_model.predict(X_current_scaled)[0]
         return max(0.0, float(predicted_income))
 
@@ -153,7 +164,7 @@ def calculate_personalized_baseline(user_history: list, current_week_features: d
     logger.info("Personalizing model using %d weeks of user history...", len(user_history))
 
     X_hist = np.array([_row(row) for row in user_history], dtype=float)
-    y_hist = np.array([row["actual_income"] for row in user_history], dtype=float)
+    y_hist = np.array([_num(row, "actual_income", 0.0) for row in user_history], dtype=float)
     X_hist_scaled = _scale(X_hist)
 
     # CREATE A TEMPORARY IN-MEMORY COPY OF THE GLOBAL MODEL

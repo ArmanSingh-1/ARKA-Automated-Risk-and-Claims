@@ -48,14 +48,14 @@ export default function PWAInstallPrompt() {
   if (!visible) return null
 
   return (
-    <div className="pwa-install-banner" role="banner" aria-label="Install ARKA app">
+    <div className="pwa-install-banner" role="region" aria-label="Install ARKA app">
       <div className="pwa-install-left">
         <div className="pwa-install-icon">
           <Download size={18} />
         </div>
         <div className="pwa-install-text">
           <span className="pwa-install-title">Add ARKA to Home Screen</span>
-          <span className="pwa-install-sub">Works offline. No app store needed.</span>
+          <span className="pwa-install-sub">Install for quick home-screen access</span>
         </div>
       </div>
       <div className="pwa-install-actions">

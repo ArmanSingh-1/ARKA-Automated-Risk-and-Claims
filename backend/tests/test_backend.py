@@ -60,6 +60,7 @@ def test_models_missing_is_503(client, monkeypatch):
 
 # ── BUG-05: run-now protected ───────────────────────────────────────────────
 def test_run_now_requires_admin(client, monkeypatch):
+    monkeypatch.delenv("ADMIN_API_KEY", raising=False)     # backend/.env may define one (load_dotenv)
     assert client.post("/api/trigger/run-now").status_code == 503      # no key configured -> disabled
     monkeypatch.setenv("ADMIN_API_KEY", "s3cret")
     assert client.post("/api/trigger/run-now").status_code == 401

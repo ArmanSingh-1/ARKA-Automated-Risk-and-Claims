@@ -22,7 +22,7 @@ This guide sets up ARKA on your machine with a Supabase database.
 
 Creating a user in Supabase automatically creates a bare `profiles` row (a database trigger in `supabase_schema.sql` does this). `demo_data.sql` then fills in the full demo profile and claims.
 
-`supabase_schema.sql` is safe to re-run — and **you must re-run it after pulling this update**: it locks policy columns (`policy_status`, `plan_*`, `risk_score`, `premium_tier`, `weeks_paid`) so only the backend can change them, and adds the `claim_appeals` table. `demo_data.sql` updates the two demo profiles and replaces Arjun's demo claims on every run, so re-running it doesn't create duplicates.
+`supabase_schema.sql` is safe to re-run — and **you must re-run it after pulling this update** (it also adds `trigger_data.rainfall_window_h`, which records whether a rainfall reading is a 1-hour or 3-hour total): it locks policy columns (`policy_status`, `plan_*`, `risk_score`, `premium_tier`, `weeks_paid`) so only the backend can change them, and adds the `claim_appeals` table. `demo_data.sql` updates the two demo profiles and replaces Arjun's demo claims on every run, so re-running it doesn't create duplicates.
 
 ## 2. Configure environment variables
 
@@ -40,7 +40,7 @@ cp frontend/.env.example frontend/.env
 | `backend/.env` | `PAYMENT_MODE` | `sandbox` activates plans without charging (demos/dev). Anything else — the default — refuses activation, because no payment gateway is integrated yet |
 | `backend/.env` | `WEATHER_API_KEY`, `AQI_API_KEY`, `TRAFFIC_API_KEY` | Data-provider keys. `/health` shows which are set (`providers_configured`); missing ones are also logged at startup |
 | `backend/.env` | `ARKA_AUTO_TRAIN` | `true` (default) trains the ML model on first start if its files are missing |
-| `backend/.env` | `WEATHER_API_KEY`, `AQI_API_KEY`, `TRAFFIC_API_KEY` | Optional. A source with no key returns empty readings |
+| `backend/.env` | `ENABLE_SCHEDULER` | `true` (default) runs the 10-minute data collection inside the API process. `false` hands that job to an external cron (see [Deployment](deployment.md)) |
 | `backend/.env` | `FRONTEND_URL`, `CORS_ORIGINS` | Browser origins allowed to call the API (`CORS_ORIGINS` is comma-separated) |
 | `frontend/.env` | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | Frontend access to Supabase (anon key only) |
 | `frontend/.env` | `VITE_API_URL` | Where the backend runs (default `http://localhost:8000`) |
@@ -106,6 +106,18 @@ npm run dev
 ```
 
 Open `http://localhost:5173` and sign in with a demo account.
+
+## Optional: run everything with Docker
+
+Instead of steps 3 and 4 you can run both services in containers (Supabase stays hosted, so steps 1 and 2 still apply):
+
+```bash
+docker compose --env-file frontend/.env up --build
+```
+
+- Backend: `http://localhost:8000` (runtime config from `backend/.env`)
+- Frontend: `http://localhost:8080`. Add `http://localhost:8080` to `CORS_ORIGINS` in `backend/.env` and to Supabase's Redirect URLs.
+- `VITE_*` values are baked into the frontend bundle at build time, which is why they come from `--env-file` and not from a runtime env.
 
 ## Troubleshooting
 

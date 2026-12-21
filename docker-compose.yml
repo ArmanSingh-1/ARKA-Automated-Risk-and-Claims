@@ -1,0 +1,31 @@
+# Run the whole stack locally:
+#   docker compose --env-file frontend/.env up --build
+#   backend  -> http://localhost:8000   (runtime env from backend/.env)
+#   frontend -> http://localhost:8080   (build-time VITE_* values taken from frontend/.env
+#                                        via --env-file, because Vite bakes them into the bundle)
+# Supabase stays hosted: create a project first (docs/setup.md, step 1).
+#
+# Note: the frontend is served on :8080, so add http://localhost:8080 to CORS_ORIGINS in
+# backend/.env, and to Supabase -> Authentication -> URL Configuration (Redirect URLs).
+
+services:
+  backend:
+    build: ./backend
+    env_file: ./backend/.env
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_SUPABASE_URL: ${VITE_SUPABASE_URL:?pass --env-file frontend/.env}
+        VITE_SUPABASE_ANON_KEY: ${VITE_SUPABASE_ANON_KEY:?set VITE_SUPABASE_ANON_KEY}
+        VITE_API_URL: ${VITE_API_URL:-http://localhost:8000}
+        VITE_DEMO_MODE: ${VITE_DEMO_MODE:-false}
+    ports:
+      - "8080:80"
+    depends_on:
+      - backend
+    restart: unless-stopped

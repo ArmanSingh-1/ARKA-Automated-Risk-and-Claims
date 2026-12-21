@@ -87,56 +87,84 @@ def verify_payment(user_id: str, plan_id: str, amount_inr: int, payment_ref: Opt
     )
 
 
+ENROLL_MAX_ATTEMPTS = 4
+
+
+class EnrollmentConflict(RuntimeError):
+    """Concurrent purchases kept changing the profile; the caller may simply retry (HTTP 409)."""
+
+
 def enroll_user(user_id: str, plan_id: str, tier: Optional[int] = None,
                 payment_ref: Optional[str] = None) -> dict:
+    """
+    Activate or extend a plan.
+
+    The profile is read, the new expiry/days are computed, and the write is guarded by
+    the value of coverage_days_paid that was read (compare-and-set). If two purchases
+    race, the loser's update matches no row, so it re-reads and recomputes instead of
+    silently overwriting the other purchase. Payment is verified once, not per attempt.
+    """
     sb = get_supabase()
-    found = (
-        sb.table("profiles")
-        .select("avg_weekly_income, plan_start_date, plan_expires_at, policy_status, coverage_days_paid")
-        .eq("id", user_id).limit(1).execute()
-    )
-    if not found.data:
-        raise ProfileNotFound(user_id)
-    profile = found.data[0]
+    payment_verified = False
 
-    income = float(profile.get("avg_weekly_income") or 0)
-    assessment = assess_income(income)
-    if assessment is None:
-        raise IncomeMissing("Your weekly income is missing from your profile, so a premium can not be calculated.")
-    tier = tier or assessment["premium_tier"]            # default = the recommended tier
-    amount = period_premium(income, tier, plan_id)
+    for _ in range(ENROLL_MAX_ATTEMPTS):
+        found = (
+            sb.table("profiles")
+            .select("avg_weekly_income, plan_start_date, plan_expires_at, policy_status, coverage_days_paid")
+            .eq("id", user_id).limit(1).execute()
+        )
+        if not found.data:
+            raise ProfileNotFound(user_id)
+        profile = found.data[0]
 
-    verify_payment(user_id, plan_id, amount, payment_ref)
+        income = float(profile.get("avg_weekly_income") or 0)
+        assessment = assess_income(income)
+        if assessment is None:
+            raise IncomeMissing("Your weekly income is missing from your profile, so a premium can not be calculated.")
+        chosen_tier = tier or assessment["premium_tier"]        # default = the recommended tier
+        amount = period_premium(income, chosen_tier, plan_id)
 
-    now = datetime.now(timezone.utc)
-    days = PLAN_DAYS[plan_id]
+        if not payment_verified:
+            verify_payment(user_id, plan_id, amount, payment_ref)
+            payment_verified = True
 
-    # Buying while still covered EXTENDS the policy from its current end date,
-    # instead of throwing away the days already paid for.
-    expires_at = _parse(profile.get("plan_expires_at"))
-    still_active = profile.get("policy_status") == "active" and expires_at is not None and expires_at > now
-    start = (_parse(profile.get("plan_start_date")) or now) if still_active else now
-    new_expiry = (expires_at if still_active else now) + timedelta(days=days)
+        now = datetime.now(timezone.utc)
+        days = PLAN_DAYS[plan_id]
 
-    days_paid = int(profile.get("coverage_days_paid") or 0) + days
+        # Buying while still covered EXTENDS the policy from its current end date,
+        # instead of throwing away the days already paid for.
+        expires_at = _parse(profile.get("plan_expires_at"))
+        still_active = profile.get("policy_status") == "active" and expires_at is not None and expires_at > now
+        start = (_parse(profile.get("plan_start_date")) or now) if still_active else now
+        new_expiry = (expires_at if still_active else now) + timedelta(days=days)
 
-    update = {
-        "plan_type":           plan_id,
-        "plan_start_date":     start.isoformat(),
-        "plan_expires_at":     new_expiry.isoformat(),
-        "plan_premium_inr":    amount,
-        "policy_status":       "active",
-        "onboarding_complete": True,
-        "premium_tier":        tier,
-        "risk_score":          assessment["risk_score"],
-        "coverage_days_paid":  days_paid,
-        "weeks_paid":          days_paid // 7,         # claim eligibility counts full paid weeks
-    }
-    result = sb.table("profiles").update(update).eq("id", user_id).execute()
-    if not result.data:
-        raise ProfileNotFound(user_id)
-    row = result.data[0]
-    return {k: row.get(k) for k in PUBLIC_COLUMNS}
+        previous_days = profile.get("coverage_days_paid")
+        days_paid = int(previous_days or 0) + days
+
+        update = {
+            "plan_type":           plan_id,
+            "plan_start_date":     start.isoformat(),
+            "plan_expires_at":     new_expiry.isoformat(),
+            "plan_premium_inr":    amount,
+            "policy_status":       "active",
+            "onboarding_complete": True,
+            "premium_tier":        chosen_tier,
+            "risk_score":          assessment["risk_score"],
+            "coverage_days_paid":  days_paid,
+            "weeks_paid":          days_paid // 7,         # claim eligibility counts full paid weeks
+        }
+
+        query = sb.table("profiles").update(update).eq("id", user_id)
+        # Guard: only write if nobody changed coverage_days_paid since we read it.
+        query = query.is_("coverage_days_paid", "null") if previous_days is None \
+            else query.eq("coverage_days_paid", previous_days)
+        result = query.execute()
+        if result.data:
+            row = result.data[0]
+            return {k: row.get(k) for k in PUBLIC_COLUMNS}
+        logger.info("Enrollment for %s raced with another purchase; retrying.", user_id)
+
+    raise EnrollmentConflict("Another purchase is being processed for this account. Please try again.")
 
 
 def _parse(value) -> Optional[datetime]:

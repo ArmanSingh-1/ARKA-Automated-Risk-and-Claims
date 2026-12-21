@@ -18,7 +18,6 @@ const BACKEND = API_URL
 const DAILY_SHARE    = 0.2
 const EVENT_DAYS     = 4
 const DELIVERED_RATE = 4 / 22
-const LOSS_SHARE     = EVENT_DAYS * DAILY_SHARE * (1 - DELIVERED_RATE)   // ≈ 0.65 of weekly income
 
 // Same formulas the enrollment page and the backend use (lib/pricing.js), so the
 // ₹ shown here is exactly what the user is later quoted for a weekly plan.
@@ -44,6 +43,8 @@ export default function LandingPage() {
     ? zones
     : ['sayajigunj', 'waghodia', 'alkapuri', 'makarpura', 'gotri'].map(z => ({ zone_id: `vadodara_${z}`, _placeholder: true }))
 
+  // While the box is empty or 0 the plan cards must not keep quoting the previous income.
+  const incomeValid = rawIncome !== '' && rawIncome !== '0'
   const plan1 = calcPlan(income, 1)
   const plan2 = calcPlan(income, 2)
   const plan3 = calcPlan(income, 3)
@@ -63,9 +64,10 @@ export default function LandingPage() {
   }
 
   const t = TRIGGERS[activeTrigger]
-  const lostWeek    = Math.round(income * LOSS_SHARE)
   const normalDay   = Math.round(income * DAILY_SHARE)
   const disruptedDay = Math.round(income * DAILY_SHARE * DELIVERED_RATE)
+  // Derived from the two rounded daily figures shown in the text, so the story adds up exactly.
+  const lostWeek    = (normalDay - disruptedDay) * EVENT_DAYS
 
   return (
     <div className="land">
@@ -94,7 +96,7 @@ export default function LandingPage() {
 
       {/* NAV */}
       <nav className="land-nav">
-        <img src="/logo.webp" alt="ARKA" className="land-nav-logo" />
+        <img src="/logo-dark.webp" alt="ARKA" className="land-nav-logo" />
         <div className="land-nav-links">
           <a href="#calculator">Calculator</a>
           <a href="#how">How It Works</a>
@@ -164,8 +166,14 @@ export default function LandingPage() {
                 value={rawIncome} placeholder="9500"
                 onChange={e => handleIncomeChange(e.target.value)}
                 onBlur={() => setRawIncome(String(income))}
+                aria-describedby="calc-income-hint"
               />
             </div>
+            {!incomeValid && (
+              <p id="calc-income-hint" role="status" style={{ fontSize: 11, color: '#f59e0b', margin: '-2px 0 8px' }}>
+                Enter your weekly income to see your plans.
+              </p>
+            )}
             <input
               type="range" min={1000} max={30000} step={500} aria-label="Weekly income"
 
@@ -184,10 +192,10 @@ export default function LandingPage() {
                   {p.popular && <div className="land-calc-pop-badge">Popular</div>}
                   <div className="land-calc-plan-pct">{p.pct}</div>
                   <div className="land-calc-plan-name">{p.name}</div>
-                  <div className="land-calc-plan-premium">₹{p.premium.toLocaleString('en-IN')}<span>/wk</span></div>
+                  <div className="land-calc-plan-premium">{incomeValid ? `₹${p.premium.toLocaleString('en-IN')}` : '—'}<span>/wk</span></div>
                   <div className="land-calc-plan-arrow">→</div>
                   <div className="land-calc-plan-payout">
-                    ₹{p.payout.toLocaleString('en-IN')}
+                    {incomeValid ? `₹${p.payout.toLocaleString('en-IN')}` : '—'}
                     <span>max payout</span>
                   </div>
                 </div>
@@ -386,9 +394,9 @@ export default function LandingPage() {
       </section>
 
       <footer className="land-footer">
-        <img src="/logo.webp" alt="ARKA" style={{ height: 20, filter: 'contrast(3) invert(1) brightness(2)', mixBlendMode: 'screen', opacity: 0.4 }} />
+        <img src="/logo-dark.webp" alt="ARKA" style={{ height: 20, opacity: 0.4 }} />
         <p>ARKA — Automated Risk and Claims Assistant · by MainQuest</p>
-        <p style={{ color: 'rgba(255,255,255,0.2)' }}>Parametric Income Protection · Vadodara Pilot · IRDAI Parametric Sandbox · 2025</p>
+        <p style={{ color: 'rgba(255,255,255,0.2)' }}>Parametric Income Protection · Vadodara Pilot · IRDAI Parametric Sandbox · {new Date().getFullYear()}</p>
       </footer>
     </div>
   )

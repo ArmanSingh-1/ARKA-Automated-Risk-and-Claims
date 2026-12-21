@@ -31,6 +31,10 @@ const PLATFORMS = [
 ]
 
 /* ── Zones ARKA monitors (ids must match ZONES_TO_MONITOR in the backend) ── */
+const SUPPORTED_CITY = 'Vadodara'
+const MAX_WEEKLY_INCOME = 100000   // far above any real rider; keeps values inside NUMERIC(10,2)
+const UPI_RE = /^[\w.-]+@[\w.-]+$/
+
 const ZONES = [
   { id: 'vadodara_alkapuri',   label: 'Alkapuri' },
   { id: 'vadodara_gotri',      label: 'Gotri' },
@@ -52,7 +56,9 @@ export default function RegisterPage() {
   const [agreed, setAgreed]           = useState(false)
 
   // ── Step 2: Delivery / Work Details ────────────────────────────
-  const [city, setCity]               = useState('')
+  // ARKA only monitors Vadodara zones for now, so the city is fixed (a free-text city
+  // could contradict the zone, e.g. Mumbai + Alkapuri).
+  const city = SUPPORTED_CITY
   const [deliveryZone, setDeliveryZone] = useState('')
   const [platform, setPlatform]       = useState('')
   const [avgIncome, setAvgIncome]     = useState('')
@@ -61,7 +67,6 @@ export default function RegisterPage() {
 
   const [loading, setLoading]         = useState(false)
   const [error, setError]             = useState('')
-  const [success, setSuccess]         = useState('')
 
   const strength = getStrength(password)
 
@@ -79,16 +84,16 @@ export default function RegisterPage() {
   }
 
   const validateStep2 = () => {
-    if (!city.trim())           return 'Enter your city.'
     if (!ZONES.some(z => z.id === deliveryZone)) return 'Select your delivery zone.'
     if (!platform)              return 'Select your delivery platform.'
     if (!avgIncome.trim())      return 'Enter your approximate weekly income.'
     if (isNaN(Number(avgIncome)) || Number(avgIncome) <= 0) return 'Enter a valid income amount.'
+    if (Number(avgIncome) > MAX_WEEKLY_INCOME) return 'Enter your real weekly income (up to ₹1,00,000).'
     if (!avgHours.trim())       return 'Enter your average working hours per week.'
     if (isNaN(Number(avgHours)) || Number(avgHours) <= 0 || Number(avgHours) > 84)
       return 'Enter valid working hours (1–84 per week).'
     if (!upiId.trim())          return 'Enter your UPI ID.'
-    if (!upiId.includes('@'))   return 'Enter a valid UPI ID (e.g. name@upi).'
+    if (!UPI_RE.test(upiId.trim())) return 'Enter a valid UPI ID (e.g. name@upi).'
     return null
   }
 
@@ -189,7 +194,7 @@ export default function RegisterPage() {
         {/* ── Header ── */}
         <header className="auth-header" style={{ paddingBottom: 'var(--sp-lg)' }}>
           <div className="arka-logo">
-            <img src="/logo.webp" alt="ARKA Logo" className="arka-logo-img" />
+            <img src="/logo-dark.webp" alt="ARKA Logo" className="arka-logo-img" />
           </div>
 
           <div className="auth-headline">
@@ -202,22 +207,7 @@ export default function RegisterPage() {
           </div>
         </header>
 
-        {/* ── Success State ── */}
-        {success ? (
-          <div className="auth-card" style={{ gap: 'var(--sp-lg)', alignItems: 'center', textAlign: 'center', padding: 'var(--sp-xl) var(--sp-lg)' }}>
-            <div style={{ width: 56, height: 56, borderRadius: '50%', background: 'var(--success-dim)', border: '1px solid rgba(34,197,94,0.3)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <CheckCircle2 size={28} color="var(--success)" />
-            </div>
-            <div>
-              <p style={{ fontSize: '16px', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '8px' }}>Registration complete</p>
-              <p style={{ fontSize: '13px', color: 'var(--text-secondary)', lineHeight: '1.6' }}>{success}</p>
-            </div>
-            <Link to="/login" className="btn-primary" style={{ textDecoration: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', marginTop: '4px' }}>
-              Go to Sign In <ArrowRight size={16} />
-            </Link>
-          </div>
-        ) : (
-          <>
+        <>
             <StepIndicator />
 
             {/* ════════════════════════════════════════════════════
@@ -374,11 +364,13 @@ export default function RegisterPage() {
                       type="text"
                       autoComplete="address-level2"
                       className="field-input"
-                      placeholder="e.g. Vadodara, Mumbai, Pune"
                       value={city}
-                      onChange={e => { setCity(e.target.value); setError('') }}
+                      readOnly
                     />
                   </div>
+                  <span style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>
+                    ARKA currently covers Vadodara delivery zones only.
+                  </span>
                 </div>
 
                 {/* Delivery Zone */}
@@ -438,6 +430,7 @@ export default function RegisterPage() {
                       placeholder="e.g. 9500"
                       value={avgIncome}
                       min={0}
+                      max={MAX_WEEKLY_INCOME}
                       onChange={e => { setAvgIncome(e.target.value); setError('') }}
                     />
                   </div>
@@ -517,15 +510,12 @@ export default function RegisterPage() {
 
               </form>
             )}
-          </>
-        )}
+        </>
 
-        {!success && (
-          <div className="auth-footer">
-            <span>Already have an account?</span>
-            <Link to="/login" className="btn-link">Sign in</Link>
-          </div>
-        )}
+        <div className="auth-footer">
+          <span>Already have an account?</span>
+          <Link to="/login" className="btn-link">Sign in</Link>
+        </div>
 
       </div>
     </div>

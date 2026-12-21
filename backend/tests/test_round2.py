@@ -106,6 +106,7 @@ class FakeSB:
     def table(self, _): return self
     def select(self, *_): return self
     def eq(self, *_): return self
+    def is_(self, *_): return self
     def limit(self, *_): return self
     def update(self, d): self.updates.append(d); self.profile = {**self.profile, **d}; return self
     def execute(self):

@@ -63,7 +63,7 @@ export default function ResetPasswordPage() {
       <div className="auth-content">
         <header className="auth-header">
           <div className="arka-logo">
-            <img src="/logo.webp" alt="ARKA Logo" className="arka-logo-img" />
+            <img src="/logo-dark.webp" alt="ARKA Logo" className="arka-logo-img" />
           </div>
           <div className="auth-headline">
             <h1>Set a new password</h1>

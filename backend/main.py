@@ -26,7 +26,7 @@ load_dotenv()  # Load .env before anything else
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.auth import get_current_user, require_admin
 from app.services import risk_assessment
@@ -54,6 +54,15 @@ _latest_cache = {"at": 0.0, "data": None}
 
 HEALTH_DB_TTL_S = 30
 _db_health = {"at": 0.0, "ok": False}
+
+
+def scheduler_enabled() -> bool:
+    """
+    ENABLE_SCHEDULER=false turns off the in-process 10-minute job. Use it on hosts
+    that sleep idle services (free tiers): trigger the cycle from an external cron
+    instead by calling POST /api/trigger/run-now every 10 minutes (see docs/deployment.md).
+    """
+    return os.getenv("ENABLE_SCHEDULER", "true").strip().lower() not in ("0", "false", "no", "off")
 
 
 def start_ping_scheduler(server_url: str) -> threading.Thread:
@@ -96,8 +105,13 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.error("❌ Supabase connection failed: %s", e)
 
-    # 3. Start the trigger monitor scheduler
-    scheduler = trigger_monitor.start_trigger_monitor_scheduler()
+    # 3. Start the trigger monitor scheduler (unless an external cron drives it)
+    if scheduler_enabled():
+        scheduler = trigger_monitor.start_trigger_monitor_scheduler()
+    else:
+        scheduler = None
+        logger.info("In-process scheduler disabled (ENABLE_SCHEDULER=false) — "
+                    "call POST /api/trigger/run-now from an external cron.")
 
     # 4. Keep-alive ping — only on Render, which sets RENDER_EXTERNAL_URL.
     server_url = os.getenv("RENDER_EXTERNAL_URL")
@@ -193,12 +207,14 @@ def health():
         "ml_model_loaded":   risk_assessment.global_model is not None,
         "ml_scaler_loaded":  risk_assessment.global_scaler is not None,
         "database":          _database_ok(),
-        "scheduler_running": bool(scheduler and scheduler.running),
+        # With an external cron there is no in-process scheduler to wait for.
+        "scheduler_running": bool(scheduler and scheduler.running) if scheduler_enabled() else True,
     }
     healthy = all(checks.values())
     body = {
         "status": "ok" if healthy else "degraded",
         **checks,
+        "scheduler_mode": "internal" if scheduler_enabled() else "external-cron",
         # Informational (never affects status): which data-provider keys are set.
         "providers_configured": {
             "weather": bool(os.getenv("WEATHER_API_KEY")),
@@ -246,6 +262,7 @@ def run_trigger_now():
         _stamp_manual_run()
         raise HTTPException(status_code=502, detail=str(e))
     _stamp_manual_run()
+    _latest_cache.update(at=0.0, data=None)      # the next /api/trigger/latest must show the new readings
     return {"status": "success", **result}
 
 
@@ -304,7 +321,15 @@ class PredictUserRequest(BaseModel):
     hours:         Optional[float] = Field(default=None, ge=0, le=168)   # hours in a week
     weekly_income: Optional[float] = Field(default=None, ge=0, le=10_000_000)
     platform:      Optional[str]   = Field(default=None, max_length=40)
-    zone:          Optional[str]   = Field(default=None, max_length=80)
+    zone:          Optional[str]   = Field(default=None, max_length=80)   # accepted for compatibility; the score is income-based
+
+    @field_validator("deliveries", "hours", "weekly_income", mode="before")
+    @classmethod
+    def _no_booleans(cls, v):
+        # JSON true/false would otherwise be coerced to 1.0 / 0.0.
+        if isinstance(v, bool):
+            raise ValueError("must be a number, not a boolean")
+        return v
 
 
 PLATFORM_RISK = {
@@ -319,6 +344,11 @@ def predict_user(data: PredictUserRequest):
     Real user risk assessment endpoint.
     Accepts: { deliveries, hours, weekly_income, platform, zone } (all optional)
     Returns: risk_score (0-100), predicted_weekly_income_inr, premium_tier (1/2/3)
+
+    How the numbers are produced:
+      * predicted_weekly_income_inr comes from the ML model using deliveries, hours and platform.
+      * risk_score is INCOME-BASED (see risk_scoring.py): it uses `weekly_income` when given,
+        otherwise the model's prediction. `zone` is accepted but does not change the score.
     """
     platform = (data.platform or "other").strip().lower()
     zone_risk = PLATFORM_RISK.get(platform, 0.60)
@@ -356,6 +386,13 @@ class EnrollRequest(BaseModel):
     premium_tier: Optional[Literal[1, 2, 3]] = None   # % of weekly income; default = recommended tier
     payment_ref: Optional[str] = Field(default=None, max_length=200)   # provider reference once payments are live
 
+    @field_validator("premium_tier", mode="before")
+    @classmethod
+    def _tier_not_boolean(cls, v):
+        if isinstance(v, bool):
+            raise ValueError("premium_tier must be 1, 2 or 3")
+        return v
+
 
 @app.post("/api/policy/enroll", tags=["Policy"])
 def enroll_policy(body: EnrollRequest, user=Depends(get_current_user)):
@@ -375,6 +412,8 @@ def enroll_policy(body: EnrollRequest, user=Depends(get_current_user)):
         raise HTTPException(status_code=402, detail=str(e))
     except policy.PaymentsNotConfigured as e:
         raise HTTPException(status_code=503, detail=str(e))
+    except policy.EnrollmentConflict as e:
+        raise HTTPException(status_code=409, detail=str(e))
     except EnvironmentError as e:
         raise HTTPException(status_code=503, detail=str(e))
     except Exception:

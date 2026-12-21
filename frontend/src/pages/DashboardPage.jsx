@@ -9,6 +9,7 @@ import AppNav from '../components/AppNav'
 import { isPolicyActive, isPolicyExpired, premiumLabel, planName, formatDate } from '../lib/policy'
 import { formatZone, cityOfZone } from '../lib/zones'
 import { snapshotAlerts } from '../lib/triggers'
+import { riskScoreFromIncome, recommendedTier } from '../lib/pricing'
 
 const BACKEND = API_URL
 
@@ -115,13 +116,13 @@ export default function DashboardPage() {
   const active      = isPolicyActive(profile)
   const expired     = isPolicyExpired(profile)
   const name        = profile?.full_name?.split(' ')[0] || authUser?.email?.split('@')[0] || 'Partner'
-  // Use backend-calculated risk score directly; fall back to profile income heuristic
+  // Use the backend risk score; offline, fall back to the SAME income formula the backend
+  // uses (lib/pricing.js mirrors backend/app/services/risk_scoring.py), so the two agree.
+  const profileIncome = Number(profile?.avg_weekly_income) || 0
   const riskScore   = riskData?.risk_score
-    ?? (profile?.avg_weekly_income
-        ? Math.min(100, Math.max(0, Math.round(100 - (Number(profile.avg_weekly_income) / 25000) * 100 + 30)))
-        : null)
+    ?? (profileIncome > 0 ? riskScoreFromIncome(profileIncome) : null)
   const weeklyIncome = riskData?.predicted_weekly_income_inr ?? profile?.avg_weekly_income ?? null
-  const premiumTier  = riskData?.premium_tier ?? null
+  const premiumTier  = riskData?.premium_tier ?? (profileIncome > 0 ? recommendedTier(profileIncome) : null)
   const expiry    = profile?.plan_expires_at ? new Date(profile.plan_expires_at) : null
   const daysLeft  = expiry ? Math.max(0, Math.ceil((expiry - new Date()) / 86400000)) : null
   const weeksPaid = profile?.weeks_paid ?? 0
@@ -170,7 +171,7 @@ export default function DashboardPage() {
                   <>
                     {[
                       ['Plan type',     planName(profile.plan_type)],
-                      [premiumLabel(profile.plan_type), `₹${profile.plan_premium_inr}`],
+                      [premiumLabel(profile.plan_type), `₹${Number(profile.plan_premium_inr).toLocaleString('en-IN')}`],
                       ['Expires',        `${formatDate(profile.plan_expires_at, { day: 'numeric', month: 'short' })} · ${daysLeft}d remaining`],
                       ['UPI ID',         profile.upi_id || '—'],
                     ].map(([l, v]) => (
@@ -273,8 +274,8 @@ export default function DashboardPage() {
                     </div>
                     <p className="dash-risk-note">
                       {!riskData && 'Live model unavailable — showing an estimate from your profile income. '}
-                      Calculated from your {profile?.platform || 'platform'} delivery volume, working hours, and zone risk.
-                      Higher score = higher risk = higher recommended premium tier.
+                      Your risk score is calculated from your average weekly income: lower income means less financial buffer, so a higher score.
+                      Higher score = higher risk = higher recommended premium tier. The predicted income above comes from the ARKA model.
                     </p>
                   </>
                 )}
@@ -293,8 +294,8 @@ export default function DashboardPage() {
                   ['Platform',     profile?.platform    || '—'],
                   ['City',         profile?.city        || '—'],
                   ['Zone',         formatZone(profile?.delivery_zone)],
-                  ['Weekly hrs',   profile?.avg_weekly_hours ? `${profile.avg_weekly_hours} hrs` : '—'],
-                  ['Weekly income',profile?.avg_weekly_income ? `₹${Number(profile.avg_weekly_income).toLocaleString('en-IN')}` : '—'],
+                  ['Weekly hrs',   profile?.avg_weekly_hours != null ? `${profile.avg_weekly_hours} hrs` : '—'],
+                  ['Weekly income',profile?.avg_weekly_income != null ? `₹${Number(profile.avg_weekly_income).toLocaleString('en-IN')}` : '—'],
                 ].map(([l, v]) => (
                   <div key={l} className="dash-row">
                     <span className="dash-row-l">{l}</span>
@@ -341,7 +342,7 @@ export default function DashboardPage() {
                 <div>Status</div>
               </div>
               {triggers.map((row, i) => {
-                const { rain: rainAlert, heat: tempAlert, aqi: aqiAlert, road: roadAlert, any: alert } = snapshotAlerts(row)
+                const { rain: rainAlert, heat: tempAlert, aqi: aqiAlert, road: roadAlert, jam: jamAlert, any: alert } = snapshotAlerts(row)
                 return (
                   <div key={i} className={`dzt-row ${alert ? 'dzt-alert' : ''}`}>
                     <div className="dzt-zone">
@@ -352,12 +353,12 @@ export default function DashboardPage() {
                       {row.temperature_c != null ? `${row.temperature_c}°C` : '—'}
                     </div>
                     <div className={rainAlert ? 'dzt-val alert-val' : 'dzt-val'}>
-                      {row.rainfall_mm != null ? `${row.rainfall_mm} mm` : '—'}
+                      {row.rainfall_mm != null ? `${row.rainfall_mm} mm${row.rainfall_window_h ? ` / ${row.rainfall_window_h}h` : ''}` : '—'}
                     </div>
                     <div className={aqiAlert ? 'dzt-val alert-val' : 'dzt-val'}>
                       {row.aqi_index ?? '—'}
                     </div>
-                    <div className="dzt-val">
+                    <div className={jamAlert || roadAlert ? 'dzt-val alert-val' : 'dzt-val'}>
                       {roadAlert ? 'Road closed' : row.currentspeed != null ? `${row.currentspeed} km/h` : '—'}
                     </div>
                     <div>

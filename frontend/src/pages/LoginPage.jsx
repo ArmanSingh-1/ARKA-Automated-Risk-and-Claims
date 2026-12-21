@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { supabase, DEMO_MODE, SITE_URL } from '../lib/supabase'
+import { supabase, DEMO_MODE, SITE_URL, saveDemoProfile } from '../lib/supabase'
 import {
   Shield, Mail, Lock, Eye, EyeOff,
   AlertCircle, ArrowRight, CheckCircle2, Bike
@@ -11,13 +11,16 @@ export default function LoginPage() {
   const [password, setPassword]     = useState('')
   const [showPass, setShowPass]     = useState(false)
   const [loading, setLoading]       = useState(false)
+  const [resetLoading, setResetLoading] = useState(false)
   const [error, setError]           = useState('')
   const location = useLocation()
   const [success, setSuccess]       = useState(location.state?.notice || '')
 
+  const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
   const validate = () => {
     if (!email.trim()) return 'Enter your email address.'
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return 'Enter a valid email address.'
+    if (!EMAIL_RE.test(email.trim())) return 'Enter a valid email address.'
     if (!password)    return 'Enter your password.'
     return null
   }
@@ -59,7 +62,11 @@ export default function LoginPage() {
       setError('Enter your email address above, then tap "Forgot password".')
       return
     }
-    setLoading(true)
+    if (!EMAIL_RE.test(email.trim())) {
+      setError('Enter a valid email address, then tap "Forgot password".')
+      return
+    }
+    setResetLoading(true)
     try {
       const { error: resetError } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
         redirectTo: `${SITE_URL}/reset-password`,
@@ -69,13 +76,29 @@ export default function LoginPage() {
     } catch (err) {
       setError(err.message || 'Could not send reset link. Try again.')
     } finally {
-      setLoading(false)
+      setResetLoading(false)
     }
   }
 
   const handleDemoLogin = () => {
     // Demo mode: skip all authentication and go straight to dashboard
     if (DEMO_MODE) {
+      // Seed a realistic profile (same shape as mockDemoSignup) so the dashboard and
+      // policy pages have an income, zone and platform to work with.
+      saveDemoProfile({
+        id: 'demo-arjun',
+        email: 'demo.arjun@arka.in',
+        full_name: 'Arjun Sharma',
+        phone: '9876543210',
+        city: 'Vadodara',
+        delivery_zone: 'vadodara_waghodia',
+        platform: 'zepto',
+        avg_weekly_income: 9500,
+        avg_weekly_hours: 52,
+        upi_id: 'arjun.sharma@upi',
+        onboarding_complete: true,
+        created_at: new Date().toISOString(),
+      })
       localStorage.setItem('arka_demo_user', 'true')
       window.location.href = '/dashboard'
     } else {
@@ -93,7 +116,7 @@ export default function LoginPage() {
         {/* Header */}
         <header className="auth-header">
           <div className="arka-logo">
-            <img src="/logo.webp" alt="ARKA Logo" className="arka-logo-img" />
+            <img src="/logo-dark.webp" alt="ARKA Logo" className="arka-logo-img" />
           </div>
 
           <div className="auth-headline">
@@ -171,9 +194,9 @@ export default function LoginPage() {
               className="btn-link"
               style={{ fontSize: '13px' }}
               onClick={handleForgotPassword}
-              disabled={loading}
+              disabled={loading || resetLoading}
             >
-              Forgot password?
+              {resetLoading ? 'Sending reset link...' : 'Forgot password?'}
             </button>
           </div>
 

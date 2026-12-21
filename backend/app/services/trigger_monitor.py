@@ -60,6 +60,7 @@ def _build_record(zone: dict, now_utc: str) -> Optional[dict]:
         "heat_index_c":       weather.get("heat_index_c"),
         "wind_speed":         weather.get("wind_speed"),
         "rainfall_mm":        weather.get("rainfall_mm"),
+        "rainfall_window_h":  weather.get("rainfall_window_h"),
         "humidity_pct":       weather.get("humidity_pct"),
         "visibility":         weather.get("visibility"),
         "aqi_index":          aqi.get("aqi_index"),
@@ -104,7 +105,17 @@ def trigger_monitoring_job() -> dict:
             )
 
         try:
-            response = supabase.table("trigger_data").insert(records).execute()
+            try:
+                response = supabase.table("trigger_data").insert(records).execute()
+            except Exception as e:
+                # Database not migrated yet (column added in supabase_schema.sql)?
+                # Keep collecting data without it rather than failing every cycle.
+                if "rainfall_window_h" not in str(e):
+                    raise
+                logger.warning("trigger_data.rainfall_window_h is missing — re-run supabase_schema.sql. "
+                               "Storing readings without it for now.")
+                legacy = [{k: v for k, v in r.items() if k != "rainfall_window_h"} for r in records]
+                response = supabase.table("trigger_data").insert(legacy).execute()
         except Exception as e:
             raise TriggerMonitorError(f"Failed to insert trigger records: {type(e).__name__}") from e
 
@@ -132,13 +143,16 @@ def _prune_old_records(supabase) -> None:
 
 def run_and_record() -> dict:
     """Run one cycle and remember the outcome for /health. Re-raises on failure."""
-    last_run["at"] = datetime.now(timezone.utc).isoformat()
     try:
         result = trigger_monitoring_job()
-    except Exception as e:
-        last_run.update(ok=False, inserted=0, error=str(e))
+    except CycleAlreadyRunning:
+        # Another cycle owns the lock and will record its own outcome. Do not
+        # overwrite the last real result shown by /health with "already running".
         raise
-    last_run.update(ok=True, inserted=result["inserted"], error=None)
+    except Exception as e:
+        last_run.update(at=datetime.now(timezone.utc).isoformat(), ok=False, inserted=0, error=str(e))
+        raise
+    last_run.update(at=datetime.now(timezone.utc).isoformat(), ok=True, inserted=result["inserted"], error=None)
     return result
 
 

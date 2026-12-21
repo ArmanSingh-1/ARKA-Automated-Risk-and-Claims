@@ -10,7 +10,7 @@ import { TRIGGERS } from '../lib/triggers'
 import { isPolicyActive, isPolicyExpired, planName, formatDate } from '../lib/policy'
 import { TIERS, PLAN_DAYS, periodPremium, weeklyPremium, maxPayout, recommendedTier } from '../lib/pricing'
 
-// â”€â”€â”€ Plan definitions â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ─── Plan definitions ────────────────────────────────────────────────────────
 // Billing periods only. The price is the tier % of weekly income, pro-rata (lib/pricing.js);
 // the backend recomputes it and decides expiry (POST /api/policy/enroll).
 const PLANS = [
@@ -43,7 +43,7 @@ const PLANS = [
   },
 ]
 
-// â”€â”€â”€ Coverage table â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ─── Coverage table ───────────────────────────────────────────────────────────
 // Built from the shared TRIGGERS list so it can never drift from the landing page / docs.
 const COVERAGE = TRIGGERS.map(t => ({
   icon: t.Icon,
@@ -53,7 +53,7 @@ const COVERAGE = TRIGGERS.map(t => ({
   level: `${t.level} disruption`,
 }))
 
-// â”€â”€â”€ Policy sections â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ─── Policy sections ──────────────────────────────────────────────────────────
 const POLICY_SECTIONS = [
   {
     title: '1. Policy Overview',
@@ -61,15 +61,15 @@ const POLICY_SECTIONS = [
   },
   {
     title: '2. Claim & Payout Mechanism (Zero-Claim Model)',
-    content: 'ARKA monitors all triggers via APIs 24/7. When a trigger condition is met, the event is validated via data providers (OpenWeatherMap, WAQI, TomTom, IMD alerts), eligible users are identified, and your payout is automatically processed avoiding manual claims. The amount gets credited within 30â€“120 minutes.'
+    content: 'ARKA monitors all triggers via APIs 24/7. When a trigger condition is met, the event is validated via data providers (OpenWeatherMap, WAQI, TomTom, IMD alerts), eligible users are identified, and your payout is automatically processed avoiding manual claims. The amount is credited to your UPI ID within 4 hours.'
   },
   {
     title: '3. Eligibility Criteria',
-    content: 'Aged 18â€“55. Must be an active delivery partner (Swiggy, Zomato, Blinkit, Zepto, etc.) with at least 20 deliveries in the past 7 days. Must have a valid bank account/UPI ID and operate within supported geographic regions in India.'
+    content: 'Aged 18–55. Must be an active delivery partner (Swiggy, Zomato, Blinkit, Zepto, etc.) with at least 20 deliveries in the past 7 days. Must have a valid bank account/UPI ID and operate within supported geographic regions in India.'
   },
   {
     title: '4. Exclusions',
-    content: 'Voluntary inactivity, personal device issues (battery, app not updated), internet connectivity issues on the userâ€™s side, fraudulent manipulation of location/activity data, and events below threshold limits are completely excluded from payouts.'
+    content: 'Voluntary inactivity, personal device issues (battery, app not updated), internet connectivity issues on the user’s side, fraudulent manipulation of location/activity data, and events below threshold limits are completely excluded from payouts.'
   },
   {
     title: '5. Fraud Detection & Prevention',
@@ -90,6 +90,8 @@ export default function PolicyEnrollmentPage() {
   const [expandedSection, setExpandedSection] = useState(null)
   const [loading, setLoading] = useState(false)
   const [pageLoading, setPageLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')   // profile could not be fetched (not the same as 'income missing')
+  const [loadKey, setLoadKey] = useState(0)          // bump to retry the fetch
   const [error, setError] = useState('')
   const [success, setSuccess] = useState(false)
   const redirectTimer = useRef(null)
@@ -100,6 +102,7 @@ export default function PolicyEnrollmentPage() {
 
   useEffect(() => {
     const load = async () => {
+      setLoadError('')
       try {
         if (demo) {
           const data = getDemoProfile()
@@ -108,11 +111,12 @@ export default function PolicyEnrollmentPage() {
         } else {
           const { data: { user } } = await supabase.auth.getUser()
           if (user) {
-            const { data } = await supabase
+            const { data, error: profileError } = await supabase
               .from('profiles')
               .select('full_name, upi_id, plan_type, policy_status, plan_premium_inr, plan_expires_at, avg_weekly_income, premium_tier, plan_start_date, weeks_paid, coverage_days_paid')
               .eq('id', user.id)
               .single()
+            if (profileError) throw profileError
             setProfile(data)
             // Pre-select existing plan if active
             if (data?.plan_type) setSelectedPlan(data.plan_type)
@@ -120,18 +124,21 @@ export default function PolicyEnrollmentPage() {
         }
       } catch (err) {
         console.error('[ARKA] could not load profile:', err)
+        setLoadError('We could not load your profile. Check your connection and try again.')
       } finally {
         setPageLoading(false)
       }
     }
     load()
-  }, [demo])
+  }, [demo, loadKey])
 
   const plan = PLANS.find(p => p.id === selectedPlan)
   const income = Number(profile?.avg_weekly_income) || 0
   const suggestedTier = recommendedTier(income)
-  const chosenTier = tier ?? profile?.premium_tier ?? suggestedTier
+  // premium_tier can arrive as a string (NUMERIC column), so always coerce before comparing.
+  const chosenTier = tier ?? (Number(profile?.premium_tier) || suggestedTier)
   const price = income > 0 ? periodPremium(income, chosenTier, plan.id) : null
+  const priceLabel = price != null ? `₹${price.toLocaleString('en-IN')}` : '—'
 
   const handleEnroll = async () => {
     if (!agreedToTerms) { setError('Please agree to the policy terms to continue.'); return }
@@ -222,7 +229,7 @@ export default function PolicyEnrollmentPage() {
         <button onClick={() => navigate('/dashboard')}
           style={{ display:'flex', alignItems:'center', gap:6, background:'transparent', border:'none', cursor:'pointer', color:'rgba(255,255,255,0.5)', fontSize:13, marginBottom:24, position:'relative', zIndex:1, padding:0 }}
         >
-          â† Back to Dashboard
+          ← Back to Dashboard
         </button>
 
         {/* Expired policy banner */}
@@ -242,14 +249,14 @@ export default function PolicyEnrollmentPage() {
             <div style={{ flex:1 }}>
               <div style={{ fontSize:13, fontWeight:700, color:'#22c55e' }}>Policy Active</div>
               <div style={{ fontSize:12, color:'rgba(255,255,255,0.5)', marginTop:2 }}>
-                {planName(profile?.plan_type)} Â· â‚¹{profile?.plan_premium_inr} Â· Expires {formatDate(profile?.plan_expires_at)}
+                {planName(profile?.plan_type)} · ₹{profile?.plan_premium_inr} · Expires {formatDate(profile?.plan_expires_at)}
               </div>
             </div>
             <span style={{ fontSize:12, color:'rgba(255,255,255,0.4)' }}>Select a new plan below to change or renew</span>
           </div>
         )}
 
-        {/* â”€â”€ Header â”€â”€ */}
+        {/* ── Header ── */}
         <header style={{ textAlign: 'center', marginBottom: 40, position: 'relative', zIndex: 1 }}>
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: 'rgba(249,115,22,0.12)', border: '1px solid rgba(249,115,22,0.25)', borderRadius: 100, padding: '6px 14px', marginBottom: 20 }}>
             <Shield size={14} color="#f97316" />
@@ -259,11 +266,11 @@ export default function PolicyEnrollmentPage() {
             Choose Your Protection Plan
           </h1>
           <p style={{ fontSize: 16, color: 'rgba(255,255,255,0.7)', marginTop: 12, lineHeight: 1.5, maxWidth: 600, margin: '12px auto 0' }}>
-            Parametric income protection â€” payouts triggered automatically. No manual claims needed.
+            Parametric income protection — payouts triggered automatically. No manual claims needed.
           </p>
         </header>
 
-        {/* â”€â”€ Step 1: coverage level (percentage of weekly income) â”€â”€ */}
+        {/* ── Step 1: coverage level (percentage of weekly income) ── */}
         <h2 style={{ fontSize: 15, fontWeight: 700, color: '#fff', margin: '0 0 12px', position: 'relative', zIndex: 1 }}>1. Choose your coverage level</h2>
         {income > 0 ? (
           <div role="radiogroup" aria-label="Coverage level" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12, marginBottom: 32, position: 'relative', zIndex: 1 }}>
@@ -273,24 +280,31 @@ export default function PolicyEnrollmentPage() {
                 <button key={t} role="radio" aria-checked={on} onClick={() => setTier(t)}
                   style={{ textAlign: 'left', cursor: 'pointer', borderRadius: 16, padding: '16px 18px', background: on ? 'rgba(249,115,22,0.15)' : 'rgba(13,17,30,0.6)', border: `2px solid ${on ? '#f97316' : 'rgba(255,255,255,0.08)'}`, color: '#fff' }}>
                   <div style={{ fontSize: 13, fontWeight: 700, color: on ? '#f97316' : 'rgba(255,255,255,0.5)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-                    {t}% of weekly income{t === suggestedTier ? ' Â· Recommended' : ''}
+                    {t}% of weekly income{t === suggestedTier ? ' · Recommended' : ''}
                   </div>
-                  <div style={{ fontSize: 22, fontWeight: 800, margin: '6px 0 2px' }}>â‚¹{weeklyPremium(income, t).toLocaleString('en-IN')}<span style={{ fontSize: 12, fontWeight: 500, color: 'rgba(255,255,255,0.5)' }}> / week</span></div>
-                  <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.55)' }}>Up to â‚¹{maxPayout(income, t).toLocaleString('en-IN')} payout per event</div>
+                  <div style={{ fontSize: 22, fontWeight: 800, margin: '6px 0 2px' }}>₹{weeklyPremium(income, t).toLocaleString('en-IN')}<span style={{ fontSize: 12, fontWeight: 500, color: 'rgba(255,255,255,0.5)' }}> / week</span></div>
+                  <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.55)' }}>Up to ₹{maxPayout(income, t).toLocaleString('en-IN')} payout per event</div>
                 </button>
               )
             })}
           </div>
         ) : (
-          <div role="alert" style={{ marginBottom: 32, fontSize: 13, color: '#f59e0b', position: 'relative', zIndex: 1 }}>
-            Your weekly income is missing from your profile, so a premium canâ€™t be calculated yet.
-          </div>
+          loadError ? (
+            <div role="alert" style={{ marginBottom: 32, fontSize: 13, color: '#ef4444', position: 'relative', zIndex: 1 }}>
+              {loadError}{' '}
+              <button type="button" className="btn-link" onClick={() => { setPageLoading(true); setLoadKey(k => k + 1) }}>Retry</button>
+            </div>
+          ) : (
+            <div role="alert" style={{ marginBottom: 32, fontSize: 13, color: '#f59e0b', position: 'relative', zIndex: 1 }}>
+              Your weekly income is missing from your profile, so a premium can’t be calculated yet.
+            </div>
+          )
         )}
 
         <h2 style={{ fontSize: 15, fontWeight: 700, color: '#fff', margin: '0 0 12px', position: 'relative', zIndex: 1 }}>2. Choose how long to cover</h2>
-        {/* â”€â”€ Main Flex Layout (Grid for wider screens) â”€â”€ */}
+        {/* ── Main Flex Layout (Grid for wider screens) ── */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 16, marginBottom: 32, position: 'relative', zIndex: 1 }}>
-          {/* â”€â”€ Plan Cards â”€â”€ */}
+          {/* ── Plan Cards ── */}
           {PLANS.map(p => {
             const active = selectedPlan === p.id
             return (
@@ -322,8 +336,8 @@ export default function PolicyEnrollmentPage() {
                   {p.label}
                 </div>
                 <div style={{ fontSize: 40, fontWeight: 800, color: active ? '#fff' : 'rgba(255,255,255,0.8)', lineHeight: 1, marginBottom: 8 }}>
-                  <span style={{ fontSize: 24, verticalAlign: 'top', marginRight: 2, color: active ? p.color : 'rgba(255,255,255,0.5)' }}>â‚¹</span>
-                  {income > 0 ? periodPremium(income, chosenTier, p.id).toLocaleString('en-IN') : 'â€”'}
+                  <span style={{ fontSize: 24, verticalAlign: 'top', marginRight: 2, color: active ? p.color : 'rgba(255,255,255,0.5)' }}>₹</span>
+                  {income > 0 ? periodPremium(income, chosenTier, p.id).toLocaleString('en-IN') : '—'}
                 </div>
                 <div style={{ fontSize: 13, color: active ? 'rgba(255,255,255,0.8)' : 'rgba(255,255,255,0.4)' }}>
                   per {p.period}
@@ -345,7 +359,7 @@ export default function PolicyEnrollmentPage() {
           })}
         </div>
 
-        {/* â”€â”€ Coverage Table â”€â”€ */}
+        {/* ── Coverage Table ── */}
         <div style={{ background: 'rgba(13,17,30,0.6)', backdropFilter: 'blur(20px)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 24, overflow: 'hidden', marginBottom: 24, position: 'relative', zIndex: 1, boxShadow: '0 20px 40px rgba(0,0,0,0.4)' }}>
           <div style={{ padding: '20px 24px', borderBottom: '1px solid rgba(255,255,255,0.08)', display: 'flex', alignItems: 'center', gap: 10 }}>
             <Shield size={18} color="rgba(255,255,255,0.7)" />
@@ -380,7 +394,7 @@ export default function PolicyEnrollmentPage() {
           </div>
         </div>
 
-        {/* â”€â”€ Policy Accordion â”€â”€ */}
+        {/* ── Policy Accordion ── */}
         <div style={{ background: 'rgba(13,17,30,0.6)', backdropFilter: 'blur(20px)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 24, overflow: 'hidden', marginBottom: 24, position: 'relative', zIndex: 1 }}>
           <div style={{ padding: '20px 24px', borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
             <h2 style={{ fontSize: 16, fontWeight: 600, color: '#fff', letterSpacing: '0.02em' }}>Terms & Conditions</h2>
@@ -406,7 +420,7 @@ export default function PolicyEnrollmentPage() {
           })}
         </div>
 
-        {/* â”€â”€ Summary & Terms â”€â”€ */}
+        {/* ── Summary & Terms ── */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))', gap: 24, marginBottom: 24, position: 'relative', zIndex: 1 }}>
           {/* Summary Box */}
           <div style={{ background: 'rgba(249,115,22,0.08)', border: '1px solid rgba(249,115,22,0.2)', borderRadius: 20, padding: '24px' }}>
@@ -421,7 +435,7 @@ export default function PolicyEnrollmentPage() {
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
               <span style={{ fontSize: 13, color: 'rgba(255,255,255,0.6)' }}>Cost ({plan.period})</span>
-              <span style={{ fontSize: 15, fontWeight: 800, color: '#f97316' }}>{price != null ? `â‚¹${price.toLocaleString('en-IN')}` : 'â€”'}</span>
+              <span style={{ fontSize: 15, fontWeight: 800, color: '#f97316' }}>{price != null ? `₹${price.toLocaleString('en-IN')}` : '—'}</span>
             </div>
             <div style={{ height: 1, background: 'rgba(255,255,255,0.1)', margin: '12px 0' }} />
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -463,9 +477,9 @@ export default function PolicyEnrollmentPage() {
               {loading ? (
                 <><span className="btn-spinner" /> Activating Policy...</>
               ) : isActive ? (
-                <>Extend with {plan.label} â€” â‚¹{price} <ArrowRight size={18} /></>
+                <>Extend with {plan.label} — {priceLabel} <ArrowRight size={18} /></>
               ) : (
-                <>Activate {plan.label} â€” â‚¹{price} <ArrowRight size={18} /></>
+                <>Activate {plan.label} — {priceLabel} <ArrowRight size={18} /></>
               )}
             </button>
           </div>

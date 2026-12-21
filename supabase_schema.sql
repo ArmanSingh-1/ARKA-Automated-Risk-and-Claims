@@ -268,6 +268,10 @@ CREATE TABLE IF NOT EXISTS public.trigger_data (
   created_at            TIMESTAMPTZ DEFAULT TIMEZONE('utc'::TEXT, NOW()) NOT NULL
 );
 
+-- Which window rainfall_mm covers: 3 (a 3-hour total) or 1 (a 1-hour total, a lower
+-- bound of the 3-hour value). NULL when the provider reported no precipitation.
+ALTER TABLE public.trigger_data ADD COLUMN IF NOT EXISTS rainfall_window_h SMALLINT;
+
 -- Databases created from an earlier version of this file may have
 -- camelCase columns. Rename them so inserts from the backend work.
 DO $$
