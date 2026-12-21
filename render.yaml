@@ -8,6 +8,7 @@ services:
     dockerfilePath: ./backend/Dockerfile
     dockerContext: ./backend
     plan: free
+    region: frankfurt
     healthCheckPath: /
     autoDeploy: true
     envVars:
